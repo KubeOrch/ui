@@ -49,45 +49,60 @@ import type {
   NotificationChannelType,
   NotificationChannelTypeInfo,
 } from "@/lib/types/notification";
-import { NOTIFICATION_CHANNEL_TYPES } from "@/lib/types/notification";
+import {
+  NOTIFICATION_CHANNEL_TYPES,
+  getNotificationTypeInfo,
+} from "@/lib/types/notification";
+import type { ChannelFormState } from "@/lib/notifications/channel-form";
+import {
+  buildCreateFormState,
+  buildCreatePayload,
+  buildEditFormState,
+  buildUpdatePayload,
+  createHeaderRow,
+  validateChannelForm,
+} from "@/lib/notifications/channel-form";
+import { SecretInput } from "@/components/notification/SecretInput";
 import {
   NotificationIcon,
   notificationConfig,
 } from "@/components/notification/NotificationIcon";
 import { toast } from "sonner";
 
-function maskSecret(value: string): string {
-  if (value.length <= 8) return "***";
-  return value.slice(0, 4) + "***" + value.slice(-4);
+function safeHost(url: unknown): string | null {
+  if (typeof url !== "string" || !url) return null;
+  try {
+    const parsed = new URL(url);
+    return `${parsed.protocol}//${parsed.host}/***`;
+  } catch {
+    return null;
+  }
 }
 
+/**
+ * Built from redacted metadata only. Secret values are not part of the channel
+ * payload, so the subtitle describes configuration state instead.
+ */
 function getChannelSubtitle(channel: NotificationChannel): string {
-  const cfg = channel.config;
+  const cfg = channel.config ?? {};
+
   if (channel.type === "webhook") {
-    try {
-      const parsed = new URL(cfg.url as string);
-      return `${parsed.protocol}//${parsed.host}/***`;
-    } catch {
-      return "***";
-    }
+    const host = safeHost(cfg.url);
+    const headerCount = cfg.headerNames?.length ?? 0;
+    const headerLabel =
+      headerCount > 0
+        ? ` \u00b7 ${headerCount} custom header${headerCount === 1 ? "" : "s"}`
+        : "";
+    return `${host ?? "No endpoint configured"}${headerLabel}`;
   }
+
   if (channel.type === "telegram") {
-    return `Chat: ${cfg.chat_id || "***"}`;
+    const chatId = typeof cfg.chat_id === "string" ? cfg.chat_id : null;
+    return chatId ? `Chat: ${chatId}` : "Chat not configured";
   }
-  if (channel.type === "pagerduty") {
-    return `Routing key: ${maskSecret((cfg.routing_key as string) || "")}`;
-  }
-  // slack, discord, teams — all use webhook_url
-  const url = cfg.webhook_url as string;
-  if (url) {
-    try {
-      const parsed = new URL(url);
-      return `${parsed.protocol}//${parsed.host}/***`;
-    } catch {
-      return "***";
-    }
-  }
-  return "";
+
+  const configuredCount = channel.configuredSecrets?.length ?? 0;
+  return configuredCount > 0 ? "Credentials configured" : "Not configured";
 }
 
 export default function NotificationsPage() {
@@ -113,10 +128,13 @@ export default function NotificationsPage() {
     useState<NotificationChannel | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
 
-  // Form state
-  const [name, setName] = useState("");
-  const [configValues, setConfigValues] = useState<Record<string, string>>({});
-  const [headers, setHeaders] = useState<{ key: string; value: string }[]>([]);
+  // Form state. Secret values live here only while the user is typing them.
+  const [form, setForm] = useState<ChannelFormState>({
+    name: "",
+    values: {},
+    secrets: {},
+    headers: [],
+  });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
@@ -133,34 +151,19 @@ export default function NotificationsPage() {
     setEditChannel(null);
     setSelectedType(null);
     setDialogStep("type");
-    setName("");
-    setConfigValues({});
-    setHeaders([]);
+    setForm({ name: "", values: {}, secrets: {}, headers: [] });
     setDialogOpen(true);
   };
 
   const openEditDialog = (channel: NotificationChannel) => {
+    const typeInfo = getNotificationTypeInfo(channel.type);
     setEditChannel(channel);
-    const typeInfo = NOTIFICATION_CHANNEL_TYPES.find(
-      t => t.type === channel.type
-    );
     setSelectedType(typeInfo || null);
     setDialogStep("config");
-    setName(channel.name);
-
-    // Populate config values from channel
-    const values: Record<string, string> = {};
-    if (typeInfo) {
-      for (const field of typeInfo.fields) {
-        values[field.key] = (channel.config[field.key] as string) || "";
-      }
-    }
-    setConfigValues(values);
-
-    // Populate headers for webhook type
-    const h = channel.config.headers as Record<string, string> | undefined;
-    setHeaders(
-      h ? Object.entries(h).map(([key, value]) => ({ key, value })) : []
+    setForm(
+      typeInfo
+        ? buildEditFormState(channel, typeInfo)
+        : { name: channel.name, values: {}, secrets: {}, headers: [] }
     );
     setDialogOpen(true);
   };
@@ -168,60 +171,30 @@ export default function NotificationsPage() {
   const selectType = (typeInfo: NotificationChannelTypeInfo) => {
     setSelectedType(typeInfo);
     setDialogStep("config");
-    setConfigValues({});
-    setHeaders([]);
+    setForm(buildCreateFormState(typeInfo));
   };
 
   const handleSubmit = async () => {
     if (!selectedType) return;
 
-    if (!name.trim()) {
-      toast.error("Name is required");
+    const validationError = validateChannelForm(form, selectedType);
+    if (validationError) {
+      toast.error(validationError);
       return;
-    }
-
-    // Validate required fields
-    for (const field of selectedType.fields) {
-      if (field.required && !configValues[field.key]?.trim()) {
-        toast.error(`${field.label} is required`);
-        return;
-      }
     }
 
     setIsSubmitting(true);
     try {
-      const config: Record<string, unknown> = {};
-      for (const field of selectedType.fields) {
-        if (configValues[field.key]?.trim()) {
-          config[field.key] = configValues[field.key];
-        }
-      }
-
-      // Add custom headers for webhook type
-      if (selectedType.type === "webhook") {
-        const headerMap: Record<string, string> = {};
-        headers.forEach(h => {
-          if (h.key.trim()) headerMap[h.key] = h.value;
-        });
-        if (Object.keys(headerMap).length > 0) {
-          config.headers = headerMap;
-        }
-      }
-
-      const data = {
-        name,
-        type: selectedType.type,
-        config,
-      };
-
       if (editChannel) {
-        await updateChannel(editChannel.id, data);
+        await updateChannel(
+          editChannel.id,
+          buildUpdatePayload(form, selectedType)
+        );
       } else {
-        await createChannel(data);
+        await createChannel(buildCreatePayload(form, selectedType));
       }
       setDialogOpen(false);
-    } catch (error) {
-      console.error("Failed to save channel:", error);
+    } catch {
       toast.error("Failed to save channel");
     } finally {
       setIsSubmitting(false);
@@ -482,87 +455,163 @@ export default function NotificationsPage() {
                   <Label htmlFor="channel-name">Name</Label>
                   <Input
                     id="channel-name"
-                    value={name}
-                    onChange={e => setName(e.target.value)}
+                    value={form.name}
+                    onChange={e => setForm({ ...form, name: e.target.value })}
                     placeholder={`e.g., ${selectedType?.name || "My"} Alerts`}
                   />
                 </div>
 
-                {selectedType?.fields.map(field => (
-                  <div key={field.key}>
-                    <Label htmlFor={`field-${field.key}`}>{field.label}</Label>
-                    <Input
+                {selectedType?.fields.map(field =>
+                  field.secret ? (
+                    <SecretInput
+                      key={field.key}
                       id={`field-${field.key}`}
-                      value={configValues[field.key] || ""}
-                      onChange={e =>
-                        setConfigValues({
-                          ...configValues,
-                          [field.key]: e.target.value,
+                      label={field.label}
+                      placeholder={field.placeholder}
+                      helpText={field.helpText}
+                      required={field.required}
+                      allowRemove={!field.required}
+                      state={
+                        form.secrets[field.key] ?? {
+                          value: "",
+                          configured: false,
+                          markedForRemoval: false,
+                        }
+                      }
+                      onChange={next =>
+                        setForm({
+                          ...form,
+                          secrets: { ...form.secrets, [field.key]: next },
                         })
                       }
-                      placeholder={field.placeholder}
-                      type={field.type}
                     />
-                    {field.helpText && (
-                      <p className="text-xs text-muted-foreground mt-1">
-                        {field.helpText}
-                      </p>
-                    )}
-                  </div>
-                ))}
+                  ) : (
+                    <div key={field.key}>
+                      <Label htmlFor={`field-${field.key}`}>
+                        {field.label}
+                      </Label>
+                      <Input
+                        id={`field-${field.key}`}
+                        value={form.values[field.key] || ""}
+                        onChange={e =>
+                          setForm({
+                            ...form,
+                            values: {
+                              ...form.values,
+                              [field.key]: e.target.value,
+                            },
+                          })
+                        }
+                        placeholder={field.placeholder}
+                        type={field.type}
+                        aria-describedby={
+                          field.helpText ? `field-${field.key}-help` : undefined
+                        }
+                      />
+                      {field.helpText && (
+                        <p
+                          id={`field-${field.key}-help`}
+                          className="text-xs text-muted-foreground mt-1"
+                        >
+                          {field.helpText}
+                        </p>
+                      )}
+                    </div>
+                  )
+                )}
 
-                {/* Custom headers for webhook type */}
-                {selectedType?.type === "webhook" && (
+                {/* Custom headers. Names are metadata, values are secrets. */}
+                {selectedType?.supportsCustomHeaders && (
                   <div>
                     <div className="flex items-center justify-between mb-2">
-                      <Label>Custom Headers (optional)</Label>
+                      <Label id="custom-headers-label">
+                        Custom Headers (optional)
+                      </Label>
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
                         onClick={() =>
-                          setHeaders([...headers, { key: "", value: "" }])
+                          setForm({
+                            ...form,
+                            headers: [...form.headers, createHeaderRow()],
+                          })
                         }
                       >
-                        <Plus className="mr-1 h-3 w-3" />
+                        <Plus className="mr-1 h-3 w-3" aria-hidden="true" />
                         Add
                       </Button>
                     </div>
-                    {headers.map((h, i) => (
-                      <div key={i} className="flex items-center gap-2 mb-2">
-                        <Input
-                          value={h.key}
-                          onChange={e => {
-                            const next = [...headers];
-                            next[i].key = e.target.value;
-                            setHeaders(next);
-                          }}
-                          placeholder="Header name"
-                          className="flex-1"
-                        />
-                        <Input
-                          value={h.value}
-                          onChange={e => {
-                            const next = [...headers];
-                            next[i].value = e.target.value;
-                            setHeaders(next);
-                          }}
-                          placeholder="Value"
-                          className="flex-1"
-                        />
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          onClick={() =>
-                            setHeaders(headers.filter((_, j) => j !== i))
-                          }
-                          className="h-9 w-9 shrink-0"
+
+                    <ul
+                      aria-labelledby="custom-headers-label"
+                      className="space-y-3"
+                    >
+                      {form.headers.map((row, index) => (
+                        <li
+                          key={row.id}
+                          className="rounded-md border p-3 space-y-2"
                         >
-                          <X className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    ))}
+                          <div className="flex items-center gap-2">
+                            <div className="flex-1">
+                              <Label
+                                htmlFor={`${row.id}-name`}
+                                className="text-xs"
+                              >
+                                Header name
+                              </Label>
+                              <Input
+                                id={`${row.id}-name`}
+                                value={row.name}
+                                onChange={e => {
+                                  const next = [...form.headers];
+                                  next[index] = {
+                                    ...row,
+                                    name: e.target.value,
+                                  };
+                                  setForm({ ...form, headers: next });
+                                }}
+                                placeholder="X-Api-Key"
+                              />
+                            </div>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              aria-label={`Remove header ${row.name || index + 1}`}
+                              onClick={() =>
+                                setForm({
+                                  ...form,
+                                  headers: form.headers.filter(
+                                    h => h.id !== row.id
+                                  ),
+                                })
+                              }
+                              className="h-9 w-9 shrink-0 self-end"
+                            >
+                              <X className="h-4 w-4" aria-hidden="true" />
+                            </Button>
+                          </div>
+
+                          <SecretInput
+                            id={`${row.id}-value`}
+                            label="Header value"
+                            placeholder="Value"
+                            state={{
+                              value: row.value,
+                              configured:
+                                row.configured && row.name === row.originalName,
+                              markedForRemoval: false,
+                            }}
+                            onChange={next => {
+                              const updated = [...form.headers];
+                              updated[index] = { ...row, value: next.value };
+                              setForm({ ...form, headers: updated });
+                            }}
+                          />
+                        </li>
+                      ))}
+                    </ul>
                   </div>
                 )}
 
