@@ -3,6 +3,7 @@ import {
   notificationService,
   type NotificationChannel,
   type CreateChannelRequest,
+  type UpdateChannelRequest,
 } from "@/lib/services/notifications";
 import { toast } from "sonner";
 
@@ -13,7 +14,10 @@ type NotificationChannelStore = {
 
   fetchChannels: () => Promise<void>;
   createChannel: (data: CreateChannelRequest) => Promise<NotificationChannel>;
-  updateChannel: (id: string, data: CreateChannelRequest) => Promise<void>;
+  updateChannel: (
+    id: string,
+    data: UpdateChannelRequest
+  ) => Promise<NotificationChannel>;
   deleteChannel: (id: string) => Promise<void>;
   testChannel: (id: string) => Promise<void>;
 };
@@ -42,9 +46,14 @@ export const useNotificationChannelStore = create<NotificationChannelStore>()(
     },
 
     updateChannel: async (id, data) => {
-      await notificationService.updateChannel(id, data);
-      get().fetchChannels();
+      // Local state and the success toast only follow a resolved request, so a
+      // failed rotation never reads as a saved credential.
+      const channel = await notificationService.updateChannel(id, data);
+      set({
+        channels: get().channels.map(c => (c.id === id ? channel : c)),
+      });
       toast.success("Channel updated");
+      return channel;
     },
 
     deleteChannel: async id => {
