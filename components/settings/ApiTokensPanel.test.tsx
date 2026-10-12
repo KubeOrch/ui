@@ -24,6 +24,10 @@ vi.mock("@/lib/api-tokens", () => ({
     "memberships:write",
     "plans:approve",
   ],
+  allowedTokenScopesForRole: (role: string) =>
+    role === "member"
+      ? ["applications:read", "applications:write"]
+      : ["applications:read", "applications:write", "workspaces:write", "memberships:write", "plans:approve"],
 }));
 vi.mock("@/stores/AuthStore", () => ({
   useAuthStore: (selector: (state: unknown) => unknown) =>

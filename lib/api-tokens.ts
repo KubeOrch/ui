@@ -2,7 +2,7 @@ import api from "@/lib/api";
 export interface WorkspaceOption {
   id: string;
   name: string;
-  role: "owner" | "admin" | "member";
+  role: "owner" | "admin" | "operator" | "viewer" | "member";
 }
 export interface Page<T> {
   items: T[];
@@ -52,6 +52,20 @@ export const TOKEN_SCOPES = [
   "plans:approve",
   "audit:read",
 ] as const;
+export type WorkspaceRole = WorkspaceOption["role"];
+
+// Mirrors core/models.MembershipRole.AllowsScope for delegatable token scopes.
+// tokens:manage-self is a route policy and intentionally does not appear here.
+export function allowedTokenScopesForRole(role: WorkspaceRole): readonly string[] {
+  if (role === "owner" || role === "admin") return TOKEN_SCOPES;
+  if (role === "viewer") return TOKEN_SCOPES.filter(scope =>
+		scope.endsWith(":read") && scope !== "audit:read"
+  );
+  const denied = role === "operator"
+    ? ["workspaces:write", "memberships:write", "environments:write", "plans:approve", "audit:read"]
+    : ["workspaces:write", "memberships:write", "plans:approve", "audit:read"];
+  return TOKEN_SCOPES.filter(scope => !denied.includes(scope));
+}
 export const tokenApi = {
   workspaces: async (cursor?: string) =>
     (
