@@ -19,6 +19,8 @@ import api from "@/lib/api";
 import { InlineLoader } from "@/components/ui/loader";
 import { getInviteLink } from "@/lib/constants";
 
+import { ApiTokensPanel } from "@/components/settings/ApiTokensPanel";
+
 import { Switch } from "@/components/ui/switch";
 
 export default function SettingsPage() {
@@ -97,6 +99,7 @@ export default function SettingsPage() {
         breadcrumbs={breadcrumbs}
       >
         <div className="space-y-6">
+          <ApiTokensPanel />
           <div className="grid gap-6 lg:grid-cols-2">
             <Card>
               <CardHeader>
