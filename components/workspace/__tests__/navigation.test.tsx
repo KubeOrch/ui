@@ -14,6 +14,7 @@ import { WorkspaceSelector } from "../WorkspaceSelector";
 import { useAuthStore } from "@/stores/AuthStore";
 import { useWorkspaceStore } from "@/stores/WorkspaceStore";
 import * as platform from "@/lib/services/platform";
+vi.mock("reactflow/dist/style.css", () => ({}));
 const routing = vi.hoisted(() => ({
   query: "workspaceId=a",
   path: "/dashboard/applications",
@@ -33,6 +34,12 @@ vi.mock("@/lib/services/platform", () => ({
   getEnvironment: vi.fn(),
   listApplications: vi.fn(),
   getApplication: vi.fn(),
+}));
+vi.mock("@/lib/services/application-delivery", () => ({
+  listCostIntegrations: vi.fn(async () => []),
+  getApplicationCosts: vi.fn(),
+  exportApplicationManifests: vi.fn(),
+  downloadApplicationManifests: vi.fn(),
 }));
 // Native controls preserve value-change semantics without portal/browser pointer APIs.
 vi.mock("@/components/ui/select", () => ({

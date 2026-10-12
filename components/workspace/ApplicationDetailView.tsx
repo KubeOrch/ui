@@ -15,6 +15,7 @@ import {
   CardDescription,
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { ApplicationDeliveryView } from "./ApplicationDeliveryView";
 
 export function ApplicationDetailView() {
   const context = useWorkspace();
@@ -102,6 +103,11 @@ export function ApplicationDetailView() {
               )}
             </CardContent>
           </Card>
+          <ApplicationDeliveryView
+            key={`${scope}:${application.data.id}:${application.data.environmentId}:${application.data.updatedAt}`}
+            scope={scope!}
+            application={application.data}
+          />
           <Card>
             <CardHeader>
               <CardTitle>Desired state</CardTitle>
