@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import {
   tokenApi,
   TOKEN_SCOPES,
+  allowedTokenScopesForRole,
   type ApiToken,
   type WorkspaceOption,
   type TokenSecret,
@@ -94,16 +95,7 @@ function TokenSettings({ userId }: { userId: string }) {
   }, [workspaceId]);
   const role = workspaces.find(w => w.id === workspaceId)?.role;
   const privileged = role === "owner" || role === "admin";
-  const allowedScopes = TOKEN_SCOPES.filter(
-    scope =>
-      privileged ||
-      ![
-        "workspaces:write",
-        "memberships:write",
-        "plans:approve",
-        "audit:read",
-      ].includes(scope)
-  );
+  const allowedScopes = allowedTokenScopesForRole(role ?? "viewer");
   async function mutate(operation: () => Promise<TokenSecret | void>) {
     const current = generation.current;
     setBusy(true);
