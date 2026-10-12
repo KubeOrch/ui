@@ -67,6 +67,7 @@ export default function WorkflowPage() {
   const router = useRouter();
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [hasClusters, setHasClusters] = useState(false);
   const [archiveDialog, setArchiveDialog] = useState<{
     open: boolean;
@@ -101,6 +102,9 @@ export default function WorkflowPage() {
   }, []);
 
   const checkClustersAndLoadWorkflows = async () => {
+    setLoading(true);
+    setCheckingClusters(true);
+    setLoadError(null);
     let hasAnyClusters = false;
     try {
       // First check if any clusters exist
@@ -114,7 +118,7 @@ export default function WorkflowPage() {
       }
     } catch (error) {
       console.error("Failed to check clusters:", error);
-      toast.error("Failed to load data");
+      setLoadError("Unable to load clusters. Check your connection and retry.");
     } finally {
       setCheckingClusters(false);
       if (!hasAnyClusters) {
@@ -124,11 +128,15 @@ export default function WorkflowPage() {
   };
 
   const loadWorkflows = async () => {
+    setLoading(true);
+    setLoadError(null);
     try {
       const data = await listWorkflows();
       setWorkflows(data);
     } catch {
-      toast.error("Failed to load workflows");
+      setLoadError(
+        "Unable to load workflows. Check your connection and retry."
+      );
     } finally {
       setLoading(false);
     }
@@ -228,6 +236,13 @@ export default function WorkflowPage() {
               <Skeleton key={i} className="h-48" />
             ))}
           </div>
+        ) : loadError ? (
+          <Card>
+            <CardContent className="flex flex-col items-center justify-center py-12 gap-4">
+              <p role="alert">{loadError}</p>
+              <Button onClick={checkClustersAndLoadWorkflows}>Retry</Button>
+            </CardContent>
+          </Card>
         ) : !hasClusters ? (
           <Card>
             <CardContent className="flex flex-col items-center justify-center py-12">
@@ -318,7 +333,9 @@ export default function WorkflowPage() {
                             <DropdownMenuItem
                               onClick={e => {
                                 e.stopPropagation();
-                                toast.info("Run functionality coming soon");
+                                router.push(
+                                  `/dashboard/workflow/${workflow.id}?run=open`
+                                );
                               }}
                             >
                               <Play className="mr-2 h-4 w-4" />

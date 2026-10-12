@@ -26,7 +26,7 @@ import { Badge } from "@/components/ui/badge";
 import { Plus, Save, Rocket, Settings, ArrowLeft, Edit } from "lucide-react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
-import { useAuthStore } from "@/stores/AuthStore";
+import { getErrorMessage } from "@/lib/utils/errorHandling";
 import { useWorkflowStore, WorkflowNodeData } from "@/stores/WorkflowStore";
 import DeploymentNode from "./DeploymentNode";
 import ServiceNode from "./ServiceNode";
@@ -94,7 +94,7 @@ interface WorkflowCanvasProps {
   onNodesChange?: (nodes: Node[]) => void;
   onEdgesChange?: (edges: Edge[]) => void;
   onSave?: (nodes: Node[], edges: Edge[]) => Promise<void>;
-  onRun?: () => Promise<void>;
+  onRun?: (nodes: Node[], edges: Edge[]) => Promise<void>;
   onStatusChange?: (status: "draft" | "published") => Promise<void>;
   onArchive?: () => void;
   onWorkflowUpdate?: (updated: Workflow) => void;
@@ -138,7 +138,6 @@ function WorkflowCanvasContent({
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedNodeData, setSelectedNodeData] =
     useState<WorkflowNodeData | null>(null);
-  const { validateAndGetToken } = useAuthStore();
   const {
     setNodeUpdateHandler,
     setSettingsOpenHandler,
@@ -2033,29 +2032,6 @@ function WorkflowCanvasContent({
     [nodeId, setNodes]
   );
 
-  const validateDeployment = (deployment: DeploymentRequest): string[] => {
-    const errors: string[] = [];
-
-    if (!deployment.id) errors.push("Deployment ID is required");
-    if (!deployment.templateId) errors.push("Template ID is required");
-    if (!deployment.parameters?.image) errors.push("Docker image is required");
-    if (
-      !deployment.parameters?.replicas ||
-      deployment.parameters.replicas < 1
-    ) {
-      errors.push("Replicas must be at least 1");
-    }
-    if (
-      !deployment.parameters?.port ||
-      deployment.parameters.port < 1 ||
-      deployment.parameters.port > 65535
-    ) {
-      errors.push("Port must be between 1 and 65535");
-    }
-
-    return errors;
-  };
-
   const saveWorkflow = useCallback(async () => {
     if (!onSave) return;
 
@@ -2071,81 +2047,31 @@ function WorkflowCanvasContent({
     }
   }, [nodes, edges, onSave]);
 
-  const deployAll = useCallback(async () => {
-    const deployments = nodes.map(node => node.data as DeploymentRequest);
-
-    // First, mark nodes with validation errors
-    let hasErrors = false;
-    const updatedNodes = nodes.map(node => {
-      const deployment = node.data as DeploymentRequest;
-      const errors = validateDeployment(deployment);
-      if (errors.length > 0) {
-        hasErrors = true;
-        return {
-          ...node,
-          data: {
-            ...deployment,
-            hasValidationError: true,
-          },
-        };
-      }
-      return {
-        ...node,
-        data: {
-          ...deployment,
-          hasValidationError: false,
-        },
-      };
-    });
-
-    // Update nodes to show validation state
-    setNodes(updatedNodes);
-
-    if (hasErrors) {
-      toast.error("Please fill in all required fields");
-      return;
-    }
-
+  const run = useCallback(async () => {
     setIsDeploying(true);
-
     try {
-      const token = validateAndGetToken();
-
-      if (!token) {
-        toast.error("Please login first to deploy");
-        setIsDeploying(false);
-        return;
-      }
-
-      // TODO: Replace with actual workflow execution API
-      // For now, we'll simulate the deployment
-      const results = await Promise.allSettled(
-        deployments.map(
-          () =>
-            new Promise(resolve =>
-              setTimeout(() => resolve({ success: true }), 1000)
-            )
-        )
-      );
-
-      const successful = results.filter(r => r.status === "fulfilled").length;
-      const failed = results.filter(r => r.status === "rejected").length;
-
-      if (failed === 0) {
-        toast.success(`All ${successful} deployments have been queued`);
-      } else {
-        toast.warning(
-          `Partial Success: ${successful} succeeded, ${failed} failed`
+      if (!onRun) {
+        throw new Error(
+          "Execution is unavailable. Open a saved workflow to run it."
         );
       }
+      await onRun(nodes, edges);
     } catch (error) {
-      toast.error(
-        `Deployment Failed: ${error instanceof Error ? error.message : "Unknown error"}`
-      );
+      // Authentication failures already have a single notification in the API interceptor.
+      if (
+        (error as { response?: { status?: number } })?.response?.status !== 401
+      ) {
+        toast.error(
+          getErrorMessage(
+            error,
+            "Failed to run workflow. Check your cluster connection and retry."
+          )
+        );
+      }
     } finally {
       setIsDeploying(false);
     }
-  }, [nodes, setNodes, validateAndGetToken]);
+  }, [onRun, nodes, edges]);
 
   const handleSettingsUpdate = useCallback(
     (nodeId: string, data: WorkflowNodeData) => {
@@ -2183,7 +2109,7 @@ function WorkflowCanvasContent({
   };
 
   return (
-    <div className="w-full h-screen relative">
+    <div className="w-full h-full relative">
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -2258,20 +2184,9 @@ function WorkflowCanvasContent({
           </Button>
         )}
 
-        {editable && (
+        {workflow?.status !== "archived" && (
           <Button
-            onClick={async () => {
-              if (onRun) {
-                setIsDeploying(true);
-                try {
-                  await onRun();
-                } finally {
-                  setIsDeploying(false);
-                }
-              } else {
-                await deployAll();
-              }
-            }}
+            onClick={run}
             size="sm"
             variant="default"
             disabled={isDeploying || nodes.length === 0}
