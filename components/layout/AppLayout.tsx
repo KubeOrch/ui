@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, Suspense } from "react";
+import { WorkspaceProvider } from "@/components/workspace/WorkspaceProvider";
 import { NavigationSidebar } from "./NavigationSidebar";
 import { TopBar } from "./TopBar";
 import { GlobalCommandPalette } from "./GlobalCommandPalette";
@@ -31,19 +32,27 @@ export function AppLayout({ children }: AppLayoutProps) {
   }, []);
 
   return (
-    <>
-      <div className="flex h-screen w-full bg-background">
-        <NavigationSidebar />
-        <div className="flex flex-1 flex-col">
-          <TopBar onOpenCommandPalette={openCommandPalette} />
-          <main className="flex-1">{children}</main>
+    <Suspense
+      fallback={
+        <div className="p-6 text-sm text-muted-foreground">
+          Loading workspace...
         </div>
-      </div>
+      }
+    >
+      <WorkspaceProvider>
+        <div className="flex h-screen w-full bg-background">
+          <NavigationSidebar />
+          <div className="flex flex-1 flex-col">
+            <TopBar onOpenCommandPalette={openCommandPalette} />
+            <main className="flex-1">{children}</main>
+          </div>
+        </div>
 
-      <GlobalCommandPalette
-        open={commandPaletteOpen}
-        onOpenChange={setCommandPaletteOpen}
-      />
-    </>
+        <GlobalCommandPalette
+          open={commandPaletteOpen}
+          onOpenChange={setCommandPaletteOpen}
+        />
+      </WorkspaceProvider>
+    </Suspense>
   );
 }

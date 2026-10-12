@@ -43,6 +43,8 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { useWorkspace } from "@/components/workspace/WorkspaceProvider";
+import { WorkspaceSelector } from "@/components/workspace/WorkspaceSelector";
 import { useSidebarStore } from "@/stores/SidebarStore";
 
 const navItems = [
@@ -50,6 +52,11 @@ const navItems = [
     title: "Dashboard",
     icon: Home,
     href: "/dashboard",
+  },
+  {
+    title: "Applications",
+    icon: Package,
+    href: "/dashboard/applications",
   },
   {
     title: "Clusters",
@@ -119,6 +126,7 @@ const navItems = [
 
 export function NavigationSidebar() {
   const { openMenus, toggleMenu } = useSidebarStore();
+  const workspace = useWorkspace()?.workspace;
 
   return (
     <SidebarProvider>
@@ -138,6 +146,9 @@ export function NavigationSidebar() {
         </SidebarHeader>
 
         <SidebarContent>
+          <SidebarGroup>
+            <WorkspaceSelector />
+          </SidebarGroup>
           <SidebarGroup>
             <SidebarGroupLabel className="px-3 text-xs uppercase text-sidebar-foreground/60">
               Navigation
@@ -183,7 +194,11 @@ export function NavigationSidebar() {
                     ) : (
                       <SidebarMenuButton asChild>
                         <Link
-                          href={item.href}
+                          href={
+                            item.title === "Applications" && workspace
+                              ? `/dashboard/applications?workspaceId=${encodeURIComponent(workspace.id)}`
+                              : item.href
+                          }
                           className="flex items-center gap-2"
                         >
                           <item.icon className="h-4 w-4" />
