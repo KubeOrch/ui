@@ -24,6 +24,7 @@ import { toast } from "sonner";
 import { getErrorMessage } from "@/lib/utils/errorHandling";
 import { TokenAuthForm } from "@/components/clusters/TokenAuthForm";
 import { toBase64 } from "@/lib/utils";
+import { AgentInstallationPanel } from "@/components/clusters/AgentInstallationPanel";
 
 type AuthType =
   | "token"
@@ -216,6 +217,7 @@ export default function NewClusterPage() {
         breadcrumbs={breadcrumbs}
         actions={pageActions}
       >
+        <AgentInstallationPanel />
         <form onSubmit={handleSubmit} className="space-y-6">
           <Card>
             <CardHeader>
