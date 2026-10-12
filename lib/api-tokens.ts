@@ -1,0 +1,79 @@
+import api from "@/lib/api";
+export interface WorkspaceOption {
+  id: string;
+  name: string;
+  role: "owner" | "admin" | "member";
+}
+export interface Page<T> {
+  items: T[];
+  pageInfo: { hasMore: boolean; nextCursor: string | null };
+}
+export interface ApiToken {
+  id: string;
+  workspaceId: string;
+  userId: string;
+  name: string;
+  scopes: string[];
+  environmentIds: string[];
+  rotationCount: number;
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+}
+export interface TokenInput {
+  name: string;
+  scopes: string[];
+  expiresAt: string;
+  environmentIds?: string[];
+}
+export interface TokenSecret {
+  token: ApiToken;
+  secret: string;
+}
+const path = (workspaceId: string) =>
+  `/workspaces/${encodeURIComponent(workspaceId)}/api-tokens`;
+export const TOKEN_SCOPES = [
+  "workspaces:read",
+  "workspaces:write",
+  "memberships:read",
+  "memberships:write",
+  "environments:read",
+  "environments:write",
+  "applications:read",
+  "applications:write",
+  "artifacts:read",
+  "artifacts:write",
+  "releases:read",
+  "releases:write",
+  "plans:read",
+  "plans:write",
+  "plans:approve",
+  "audit:read",
+] as const;
+export const tokenApi = {
+  workspaces: async (cursor?: string) =>
+    (
+      await api.get<Page<WorkspaceOption>>("/workspaces", {
+        params: { limit: 100, cursor },
+      })
+    ).data,
+  list: async (workspaceId: string, cursor?: string) =>
+    (
+      await api.get<Page<ApiToken>>(path(workspaceId), {
+        params: { limit: 100, cursor },
+      })
+    ).data,
+  create: async (workspaceId: string, input: TokenInput) =>
+    (await api.post<TokenSecret>(path(workspaceId), input)).data,
+  rotate: async (workspaceId: string, id: string) =>
+    (
+      await api.post<TokenSecret>(
+        `${path(workspaceId)}/${encodeURIComponent(id)}/rotate`
+      )
+    ).data,
+  revoke: async (workspaceId: string, id: string) => {
+    await api.post(`${path(workspaceId)}/${encodeURIComponent(id)}/revoke`);
+  },
+};
