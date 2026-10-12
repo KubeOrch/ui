@@ -46,8 +46,6 @@ export function validCostIntegrations(
         item.workspaceId === application.workspaceId &&
         item.provider === "opencost" &&
         item.credentialConfigured &&
-        item.status !== "unsupported" &&
-        item.capabilities?.includes("cost.allocation") &&
         (!item.environmentId ||
           item.environmentId === application.environmentId)
     )
@@ -322,7 +320,7 @@ export function ApplicationDeliveryView({
                   <SelectContent>
                     {available.map(item => (
                       <SelectItem key={item.id} value={item.id}>
-                        {item.name} ({item.status})
+                        {item.name} (last check: {item.status})
                       </SelectItem>
                     ))}
                   </SelectContent>

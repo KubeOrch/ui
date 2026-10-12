@@ -287,7 +287,7 @@ describe("managed application export and observed costs", () => {
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await screen.findByText("Observed total: USD 20.00");
   });
-  it("selects only workspace/environment-compatible allocation providers", async () => {
+  it("selects only workspace/environment-compatible configured providers", async () => {
     vi.mocked(delivery.listCostIntegrations).mockResolvedValue([
       integration("foreign", "other"),
       {
@@ -295,14 +295,14 @@ describe("managed application export and observed costs", () => {
         environmentId: "another-env",
         transport: "agent",
       },
-      { ...integration("unsupported"), status: "unsupported" },
+      { ...integration("unconfigured"), credentialConfigured: false },
       integration(),
       integration("second"),
     ]);
     mount();
     await screen.findByText("Observed total: USD 20.00");
     expect(
-      screen.queryByRole("option", { name: /foreign|elsewhere|unsupported/ })
+      screen.queryByRole("option", { name: /foreign|elsewhere|unconfigured/ })
     ).not.toBeInTheDocument();
     vi.mocked(delivery.getApplicationCosts).mockImplementation(
       async (_, __, id) => ({ ...response(), integrationId: id })
@@ -327,6 +327,27 @@ describe("managed application export and observed costs", () => {
         new Date(window.end).getTime() - new Date(window.start).getTime()
       ).toBe(7 * 86400000);
     });
+  });
+  it("rechecks the same disconnected connection after its Agent recovers", async () => {
+    vi.mocked(delivery.listCostIntegrations).mockResolvedValue([
+      { ...integration(), status: "disconnected", capabilities: [] },
+    ]);
+    vi.mocked(delivery.getApplicationCosts)
+      .mockRejectedValueOnce(new Error("Agent temporarily unavailable"))
+      .mockResolvedValue(response());
+    mount();
+    await screen.findByText("Agent temporarily unavailable");
+    expect(
+      screen.getByRole("option", {
+        name: "OpenCost cost (last check: disconnected)",
+      })
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Refresh costs" }));
+    await screen.findByText("Observed total: USD 20.00");
+    expect(delivery.listCostIntegrations).toHaveBeenCalledTimes(1);
+    expect(delivery.getApplicationCosts).toHaveBeenCalledTimes(2);
+    for (const call of vi.mocked(delivery.getApplicationCosts).mock.calls)
+      expect(call[2]).toBe("cost");
   });
   it("clears old tenant costs and ignores delayed cost/export responses", async () => {
     let oldCost!: (value: ApplicationCostResponse) => void;
