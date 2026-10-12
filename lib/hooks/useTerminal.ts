@@ -31,6 +31,13 @@ const RECONNECT_DELAY_MS = 3000;
 // Global connection tracker to prevent duplicate connections
 const activeConnections = new Set<string>();
 
+export function buildTerminalWebSocketUrl(baseUrl: string, resourceId: string, shell: string, container: string | undefined, ticket: string): string {
+  const wsBaseUrl = baseUrl.replace(/^http/, "ws");
+  const params = new URLSearchParams({ shell, ticket });
+  if (container) params.set("container", container);
+  return `${wsBaseUrl}/resources/${encodeURIComponent(resourceId)}/exec/terminal?${params.toString()}`;
+}
+
 export function useTerminal(
   resourceId: string,
   container?: string,
@@ -106,7 +113,7 @@ export function useTerminal(
     }
   }, []);
 
-  const connect = useCallback(() => {
+  const connect = useCallback(async () => {
     if (!enabled || !resourceId) {
       isConnectingRef.current = false;
       return;
@@ -135,14 +142,6 @@ export function useTerminal(
 
     // Build WebSocket URL
     const baseUrl = getApiBaseUrl();
-    // Convert http(s) to ws(s)
-    const wsBaseUrl = baseUrl.replace(/^http/, "ws");
-
-    let url = `${wsBaseUrl}/resources/${resourceId}/exec/terminal?shell=${encodeURIComponent(shell)}`;
-    if (container) {
-      url += `&container=${encodeURIComponent(container)}`;
-    }
-
     // Get token from store
     const token = useAuthStore.getState().token;
 
@@ -154,13 +153,15 @@ export function useTerminal(
     }
 
     try {
-      // SECURITY WARNING: Sending token as URL query parameter is not ideal
-      // WebSocket in browsers doesn't support custom headers, so we have limited options:
-      // 1. URL query param (current - can be logged/cached)
-      // 2. Sec-WebSocket-Protocol header (better but limited browser support)
-      // 3. Backend should exchange token for short-lived, single-use ticket
-      // TODO: Implement backend ticket exchange for better security
-      url += `&token=${encodeURIComponent(token)}`;
+      const ticketResponse = await fetch(`${baseUrl}/resources/${encodeURIComponent(resourceId)}/exec/terminal/ticket`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ method: "exec" }),
+      });
+      if (!ticketResponse.ok) throw new Error("Unable to create terminal session");
+      const ticketPayload = (await ticketResponse.json()) as { ticket?: string };
+      if (!ticketPayload.ticket) throw new Error("Unable to create terminal session");
+      const url = buildTerminalWebSocketUrl(baseUrl, resourceId, shell, container, ticketPayload.ticket);
 
       const ws = new WebSocket(url);
       wsRef.current = ws;
