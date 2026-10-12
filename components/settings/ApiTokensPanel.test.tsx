@@ -15,19 +15,9 @@ const mocks = vi.hoisted(() => ({
   rotate: vi.fn(),
   revoke: vi.fn(),
 }));
-vi.mock("@/lib/api-tokens", () => ({
+vi.mock("@/lib/api-tokens", async importOriginal => ({
+  ...(await importOriginal<typeof import("@/lib/api-tokens")>()),
   tokenApi: mocks,
-  TOKEN_SCOPES: [
-    "applications:read",
-    "applications:write",
-    "workspaces:write",
-    "memberships:write",
-    "plans:approve",
-  ],
-  allowedTokenScopesForRole: (role: string) =>
-    role === "member"
-      ? ["applications:read", "applications:write"]
-      : ["applications:read", "applications:write", "workspaces:write", "memberships:write", "plans:approve"],
 }));
 vi.mock("@/stores/AuthStore", () => ({
   useAuthStore: (selector: (state: unknown) => unknown) =>
@@ -87,6 +77,44 @@ async function create() {
   await screen.findByLabelText("New API token secret");
 }
 describe("API token settings", () => {
+  it("includes a selected observed-cost scope in the create request", async () => {
+    await ready();
+    fireEvent.click(screen.getByLabelText("costs:read"));
+    await create();
+    expect(mocks.create).toHaveBeenCalledWith(
+      "w",
+      expect.objectContaining({ scopes: ["applications:read", "costs:read"] })
+    );
+  });
+
+  it.each(["viewer", "operator", "member"])(
+    "offers agent reads without agent writes to %s",
+    async role => {
+      mocks.workspaces.mockResolvedValue({
+        items: [{ id: "w", name: "First", role }],
+        pageInfo: { nextCursor: null },
+      });
+      await ready();
+      expect(screen.getByLabelText("agents:read")).toBeInTheDocument();
+      expect(screen.getByLabelText("costs:read")).toBeInTheDocument();
+      expect(screen.getByLabelText("memberships:read")).toBeInTheDocument();
+      expect(screen.queryByLabelText("agents:write")).not.toBeInTheDocument();
+    }
+  );
+
+  it.each(["owner", "admin"])(
+    "offers agent management and integration writes to %s",
+    async role => {
+      mocks.workspaces.mockResolvedValue({
+        items: [{ id: "w", name: "First", role }],
+        pageInfo: { nextCursor: null },
+      });
+      await ready();
+      expect(screen.getByLabelText("agents:write")).toBeInTheDocument();
+      expect(screen.getByLabelText("integrations:write")).toBeInTheDocument();
+    }
+  );
+
   it("discards an old user's deferred secret after switching users", async () => {
     let resolve!: (value: { token: typeof token; secret: string }) => void;
     mocks.create.mockImplementationOnce(

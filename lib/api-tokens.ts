@@ -50,21 +50,46 @@ export const TOKEN_SCOPES = [
   "plans:read",
   "plans:write",
   "plans:approve",
+  "integrations:read",
+  "integrations:write",
+  "costs:read",
+  "agents:read",
+  "agents:write",
   "audit:read",
 ] as const;
 export type WorkspaceRole = WorkspaceOption["role"];
 
 // Mirrors core/models.MembershipRole.AllowsScope for delegatable token scopes.
 // tokens:manage-self is a route policy and intentionally does not appear here.
-export function allowedTokenScopesForRole(role: WorkspaceRole): readonly string[] {
-  if (role === "owner" || role === "admin") return TOKEN_SCOPES;
-  if (role === "viewer") return TOKEN_SCOPES.filter(scope =>
-		scope.endsWith(":read") && scope !== "audit:read"
-  );
-  const denied = role === "operator"
-    ? ["workspaces:write", "memberships:write", "environments:write", "plans:approve", "audit:read"]
-    : ["workspaces:write", "memberships:write", "plans:approve", "audit:read"];
-  return TOKEN_SCOPES.filter(scope => !denied.includes(scope));
+export function allowedTokenScopesForRole(
+  role: WorkspaceRole
+): readonly string[] {
+  switch (role) {
+    case "owner":
+    case "admin":
+      return TOKEN_SCOPES;
+    case "viewer":
+      return TOKEN_SCOPES.filter(
+        scope => scope.endsWith(":read") && scope !== "audit:read"
+      );
+    case "operator":
+    case "member": {
+      const administration = [
+        "workspaces:write",
+        "memberships:write",
+        "plans:approve",
+        "audit:read",
+        "agents:write",
+      ];
+      return TOKEN_SCOPES.filter(
+        scope =>
+          !administration.includes(scope) &&
+          (role !== "operator" || scope !== "environments:write")
+      );
+    }
+    default:
+      return [];
+  }
 }
 export const tokenApi = {
   workspaces: async (cursor?: string) =>
