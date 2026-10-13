@@ -16,8 +16,10 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ApplicationDeliveryView } from "./ApplicationDeliveryView";
+import { useLegacySurfaceAvailability } from "@/lib/runtime-capabilities";
 
 export function ApplicationDetailView() {
+  const builds = useLegacySurfaceAvailability("builds");
   const context = useWorkspace();
   const { id } = useParams<{ id: string }>();
   const workspace = context?.workspace;
@@ -129,6 +131,14 @@ export function ApplicationDetailView() {
           >
             View observed application resources
           </Link>
+          {builds.available && (
+            <Link
+              className="text-sm text-primary underline"
+              href={`/dashboard/build?workspaceId=${encodeURIComponent(workspace!.id)}&applicationId=${encodeURIComponent(application.data.id)}`}
+            >
+              View application builds
+            </Link>
+          )}
           <Link
             className="text-sm text-primary underline"
             href={`/dashboard/applications?workspaceId=${encodeURIComponent(workspace!.id)}&environmentId=${encodeURIComponent(application.data.environmentId)}`}

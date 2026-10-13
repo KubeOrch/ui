@@ -1,171 +1,206 @@
 import api from "@/lib/api";
 
 export type BuildStatus =
-  | "pending"
-  | "cloning"
-  | "building"
-  | "pushing"
+  | "queued"
+  | "running"
+  | "publishing"
   | "completed"
   | "failed"
   | "cancelled";
-
+export interface BuildPublication {
+  artifactId?: string;
+  releaseId?: string;
+  planId?: string;
+  desiredRevision?: string;
+  status: "ready-for-review" | "unavailable";
+  reason?: string;
+}
 export interface Build {
   id: string;
-  workflowId?: string;
-  userId: string;
-  repoUrl: string;
-  branch: string;
-  commitSha?: string;
-  buildContext: string;
-  dockerfile?: string;
-  buildArgs?: Record<string, string>;
-  useNixpacks: boolean;
+  workspaceId: string;
+  applicationId: string;
+  environmentId: string;
+  componentId: string;
+  applicationRevision: number;
+  sourceUrl: string;
+  sourceCommit: string;
+  contextPath: string;
+  dockerfilePath: string;
   registryId: string;
-  imageName: string;
-  imageTag: string;
+  registryRevision: number;
+  imageRepository: string;
   status: BuildStatus;
-  currentStage: string;
-  progress: number;
-  finalImageRef?: string;
-  imageDigest?: string;
-  imageSize?: number;
-  errorMessage?: string;
-  errorStage?: string;
-  createdAt: string;
-  startedAt?: string;
-  completedAt?: string;
-  duration?: number;
-}
-
-export interface StartBuildRequest {
-  repoUrl: string;
-  branch?: string;
-  registryId: string;
-  imageName: string;
-  imageTag?: string;
-  workflowId?: string;
-  buildContext?: string;
-  dockerfile?: string;
-  buildArgs?: Record<string, string>;
-  useNixpacks?: boolean;
-}
-
-export interface BuildLog {
-  timestamp: string;
   stage: string;
-  message: string;
-  level: "info" | "warn" | "error";
-  stream?: "stdout" | "stderr";
+  revision: number;
+  events: { stage: string; code: string; at: string }[];
+  image?: string;
+  imageDigest?: string;
+  failureCode?: string;
+  publication?: BuildPublication;
+  createdAt: string;
+  updatedAt: string;
 }
-
-export interface BuildsResponse {
-  builds: Build[];
-  total: number;
-  limit: number;
-  offset: number;
+export interface StartBuildRequest {
+  componentId: string;
+  sourceUrl: string;
+  sourceCommit: string;
+  contextPath: string;
+  dockerfilePath: string;
+  registryCredential: { kind: "registry"; id: string; revision: number };
+  imageRepository: string;
+  expectedApplicationRevision: number;
 }
-
-/**
- * Start a new build
- */
+export interface BuildRegistry {
+  id: string;
+  workspaceId: string;
+  name: string;
+  registryType: "dockerhub" | "ghcr" | "custom";
+  registryUrl?: string;
+  status: string;
+  revision: number;
+  credentialsConfigured: boolean;
+  requiresCredentialReplacement: boolean;
+}
+export interface BuildPlan {
+  id: string;
+  workspaceId: string;
+  applicationId: string;
+  environmentId: string;
+  desiredRevision: string;
+  source: string;
+  diffSummary: string;
+  evidenceSummary?: string;
+  status: string;
+  validation: { status: string; summary?: string };
+  cost: { status: string; summary?: string };
+  policy: { status: string; summary?: string; selfApprovalForbidden: boolean };
+}
+const path = (workspaceId: string, applicationId: string) =>
+  `/workspaces/${encodeURIComponent(workspaceId)}/applications/${encodeURIComponent(applicationId)}/builds`;
+const checkBuild = (
+  build: Build,
+  workspaceId: string,
+  applicationId: string,
+  id?: string
+) => {
+  if (
+    !build ||
+    build.workspaceId !== workspaceId ||
+    build.applicationId !== applicationId ||
+    (id && build.id !== id)
+  )
+    throw new Error("Build does not match the current application.");
+  return build;
+};
 export async function startBuild(
-  req: StartBuildRequest
-): Promise<{ build: Build; message: string }> {
-  const response = await api.post("/builds/start", req);
-  return response.data;
+  workspaceId: string,
+  applicationId: string,
+  request: StartBuildRequest,
+  key: string,
+  signal?: AbortSignal
+): Promise<Build> {
+  const { data } = await api.post<Build>(
+    path(workspaceId, applicationId),
+    request,
+    { headers: { "Idempotency-Key": key }, signal }
+  );
+  return checkBuild(data, workspaceId, applicationId);
 }
-
-/**
- * Get a build by ID
- */
-export async function getBuild(buildId: string): Promise<{ build: Build }> {
-  const response = await api.get(`/builds/${buildId}`);
-  return response.data;
-}
-
-/**
- * List builds for current user
- */
 export async function listBuilds(
-  limit?: number,
-  offset?: number
-): Promise<BuildsResponse> {
-  const params: Record<string, number> = {};
-  if (limit) params.limit = limit;
-  if (offset) params.offset = offset;
-
-  const response = await api.get("/builds", { params });
-  return response.data;
+  workspaceId: string,
+  applicationId: string,
+  cursor = "",
+  signal?: AbortSignal
+): Promise<{ items: Build[]; nextCursor: string | null }> {
+  const { data } = await api.get<{ items: Build[]; nextCursor: string | null }>(
+    path(workspaceId, applicationId),
+    { params: { limit: 25, ...(cursor ? { cursor } : {}) }, signal }
+  );
+  if (!data || !Array.isArray(data.items))
+    throw new Error("Build list could not be verified.");
+  data.items.forEach(build => checkBuild(build, workspaceId, applicationId));
+  return data;
 }
-
-/**
- * Cancel an in-progress build
- */
+export async function getBuild(
+  workspaceId: string,
+  applicationId: string,
+  buildId: string,
+  signal?: AbortSignal
+): Promise<Build> {
+  const { data } = await api.get<Build>(
+    `${path(workspaceId, applicationId)}/${encodeURIComponent(buildId)}`,
+    { signal }
+  );
+  return checkBuild(data, workspaceId, applicationId, buildId);
+}
 export async function cancelBuild(
-  buildId: string
-): Promise<{ message: string }> {
-  const response = await api.post(`/builds/${buildId}/cancel`);
-  return response.data;
+  workspaceId: string,
+  applicationId: string,
+  buildId: string,
+  revision: number,
+  signal?: AbortSignal
+): Promise<Build> {
+  const { data } = await api.post<Build>(
+    `${path(workspaceId, applicationId)}/${encodeURIComponent(buildId)}/cancel`,
+    undefined,
+    {
+      headers: { "If-Match": String(revision) },
+      signal,
+    }
+  );
+  return checkBuild(data, workspaceId, applicationId, buildId);
 }
-
-/**
- * Check if a build is in a terminal state
- */
+export async function publishBuild(
+  workspaceId: string,
+  applicationId: string,
+  buildId: string,
+  revision: number,
+  signal?: AbortSignal
+): Promise<Build> {
+  const { data } = await api.post<Build>(
+    `${path(workspaceId, applicationId)}/${encodeURIComponent(buildId)}/publish`,
+    undefined,
+    {
+      headers: { "If-Match": String(revision) },
+      signal,
+    }
+  );
+  return checkBuild(data, workspaceId, applicationId, buildId);
+}
+export async function listWorkspaceBuildRegistries(
+  workspaceId: string
+): Promise<BuildRegistry[]> {
+  const { data } = await api.get<{ registries: BuildRegistry[] }>(
+    `/workspaces/${encodeURIComponent(workspaceId)}/registries`
+  );
+  if (
+    !data ||
+    !Array.isArray(data.registries) ||
+    data.registries.some(registry => registry.workspaceId !== workspaceId)
+  )
+    throw new Error("Registry connections do not match the current workspace.");
+  return data.registries;
+}
+export async function getBuildPlan(
+  workspaceId: string,
+  applicationId: string,
+  planId: string
+): Promise<BuildPlan> {
+  const { data } = await api.get<BuildPlan>(
+    `/workspaces/${encodeURIComponent(workspaceId)}/plans/${encodeURIComponent(planId)}`
+  );
+  if (
+    !data ||
+    data.id !== planId ||
+    data.workspaceId !== workspaceId ||
+    data.applicationId !== applicationId
+  )
+    throw new Error("Plan does not match the current application.");
+  return data;
+}
 export function isBuildTerminal(status: BuildStatus): boolean {
   return ["completed", "failed", "cancelled"].includes(status);
 }
-
-/**
- * Check if a build is in progress
- */
 export function isBuildInProgress(status: BuildStatus): boolean {
-  return ["cloning", "building", "pushing"].includes(status);
-}
-
-/**
- * Get status color for badge styling
- */
-export function getBuildStatusColor(status: BuildStatus): string {
-  switch (status) {
-    case "pending":
-      return "bg-gray-500";
-    case "cloning":
-      return "bg-blue-500";
-    case "building":
-      return "bg-yellow-500";
-    case "pushing":
-      return "bg-purple-500";
-    case "completed":
-      return "bg-green-500";
-    case "failed":
-      return "bg-red-500";
-    case "cancelled":
-      return "bg-gray-400";
-    default:
-      return "bg-gray-500";
-  }
-}
-
-/**
- * Get human-readable status label
- */
-export function getBuildStatusLabel(status: BuildStatus): string {
-  switch (status) {
-    case "pending":
-      return "Queued";
-    case "cloning":
-      return "Cloning";
-    case "building":
-      return "Building";
-    case "pushing":
-      return "Pushing";
-    case "completed":
-      return "Completed";
-    case "failed":
-      return "Failed";
-    case "cancelled":
-      return "Cancelled";
-    default:
-      return status;
-  }
+  return ["queued", "running", "publishing"].includes(status);
 }

@@ -45,6 +45,7 @@ export interface EnvironmentListResponse {
 export type ApplicationStatus = "draft" | "archived";
 
 export interface Application {
+  authorizationRevision?: number;
   id: string;
   workspaceId: string;
   environmentId: string;
