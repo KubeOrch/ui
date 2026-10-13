@@ -244,9 +244,11 @@ function BuildDetail({
             <dt>Updated</dt>
             <dd>{build.updatedAt}</dd>
           </dl>
-          {build.failureCode && (
-            <p role="alert">Build stopped: {build.failureCode}</p>
-          )}
+          {(build.status === "failed" || build.status === "cancelled") &&
+            build.failureCode &&
+            build.failureCode !== "ready_for_review" && (
+              <p role="alert">Build stopped: {build.failureCode}</p>
+            )}
           {build.publication?.reason && (
             <p role="status">{build.publication.reason}</p>
           )}

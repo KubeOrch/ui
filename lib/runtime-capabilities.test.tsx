@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   act,
   fireEvent,
@@ -19,16 +19,26 @@ const auth = vi.hoisted(() => ({
   token: "session-a" as string | null,
   user: { id: "user-a" } as { id: string } | null,
 }));
+const route = vi.hoisted(() => ({ pathname: "/dashboard/workflow/editor" }));
 vi.mock("next/navigation", () => ({
-  usePathname: () => "/dashboard/workflow/editor",
+  usePathname: () => route.pathname,
   useSearchParams: () => new URLSearchParams(),
 }));
 vi.mock("@/components/layout/AppLayout", () => ({
   AppLayout: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 vi.mock("@/components/layout/PageContainer", () => ({
-  PageContainer: ({ children }: { children: React.ReactNode }) => (
-    <>{children}</>
+  PageContainer: ({
+    children,
+    description,
+  }: {
+    children: React.ReactNode;
+    description?: string;
+  }) => (
+    <>
+      <p>{description}</p>
+      {children}
+    </>
   ),
 }));
 vi.mock("@/components/clusters/AgentInstallationPanel", () => ({
@@ -57,9 +67,76 @@ beforeEach(() => {
   auth.isAuthenticated = true;
   auth.token = "session-a";
   auth.user = { id: "user-a" };
+  route.pathname = "/dashboard/workflow/editor";
 });
 
 describe("deployment availability", () => {
+  it("keeps disabled or unverified Community source pages quiet without forms or build fetches", async () => {
+    route.pathname = "/dashboard/build/new";
+    const fetchedBuild = vi.fn();
+    function BuildSurface() {
+      useEffect(() => {
+        fetchedBuild();
+      }, []);
+      return (
+        <form aria-label="Source build">
+          <button>Start build</button>
+        </form>
+      );
+    }
+    for (const flag of [false, undefined]) {
+      vi.mocked(api.get).mockResolvedValueOnce({
+        data: {
+          deploymentMode: "community",
+          unavailableLegacySurfaces: [],
+          ...(flag !== undefined ? { workspaceBuildsAvailable: flag } : {}),
+        },
+      });
+      const view = render(
+        <RuntimeCapabilitiesProvider>
+          <LegacyPageAvailability>
+            <BuildSurface />
+          </LegacyPageAvailability>
+        </RuntimeCapabilitiesProvider>
+      );
+      await screen.findByText(
+        "Source builds are disabled for this Community instance. Ask its administrator to configure a local build driver."
+      );
+      expect(
+        screen.queryByRole("form", { name: "Source build" })
+      ).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Start build" })
+      ).not.toBeInTheDocument();
+      expect(fetchedBuild).not.toHaveBeenCalled();
+      expect(
+        screen.queryByText(/unavailable in hosted mode/)
+      ).not.toBeInTheDocument();
+      view.unmount();
+    }
+    expect(api.get).toHaveBeenCalledTimes(2);
+    expect(
+      vi
+        .mocked(api.get)
+        .mock.calls.every(([url]) => url === "/runtime-capabilities")
+    ).toBe(true);
+  });
+  it("fails closed for a malformed explicit build capability", async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({
+      data: {
+        deploymentMode: "community",
+        unavailableLegacySurfaces: [],
+        workspaceBuildsAvailable: "true",
+      },
+    });
+    render(
+      <RuntimeCapabilitiesProvider>
+        <Actions />
+      </RuntimeCapabilitiesProvider>
+    );
+    await screen.findByRole("alert");
+    expect(screen.getByRole("button", { name: "Build" })).toBeDisabled();
+  });
   it("preserves Community child state during JWT refresh and discards it on real logout/account changes", async () => {
     function Editor() {
       const [value, setValue] = useState("");
@@ -72,7 +149,11 @@ describe("deployment availability", () => {
       );
     }
     vi.mocked(api.get).mockResolvedValueOnce({
-      data: { deploymentMode: "community", unavailableLegacySurfaces: [] },
+      data: {
+        deploymentMode: "community",
+        unavailableLegacySurfaces: [],
+        workspaceBuildsAvailable: true,
+      },
     });
     let finish!: (response: unknown) => void;
     vi.mocked(api.get).mockImplementationOnce(
@@ -112,7 +193,11 @@ describe("deployment availability", () => {
     expect(api.get).toHaveBeenCalledTimes(2);
     await act(async () =>
       finish({
-        data: { deploymentMode: "community", unavailableLegacySurfaces: [] },
+        data: {
+          deploymentMode: "community",
+          unavailableLegacySurfaces: [],
+          workspaceBuildsAvailable: true,
+        },
       })
     );
     expect(
@@ -137,7 +222,11 @@ describe("deployment availability", () => {
     expect(screen.getByRole("button", { name: "Run" })).toBeDisabled();
     await act(async () =>
       finish({
-        data: { deploymentMode: "community", unavailableLegacySurfaces: [] },
+        data: {
+          deploymentMode: "community",
+          unavailableLegacySurfaces: [],
+          workspaceBuildsAvailable: true,
+        },
       })
     );
     expect(screen.getByRole("button", { name: "Build" })).toBeEnabled();
@@ -147,7 +236,11 @@ describe("deployment availability", () => {
 
   it("disables hosted surfaces and clears availability immediately on account changes", async () => {
     vi.mocked(api.get).mockResolvedValueOnce({
-      data: { deploymentMode: "community", unavailableLegacySurfaces: [] },
+      data: {
+        deploymentMode: "community",
+        unavailableLegacySurfaces: [],
+        workspaceBuildsAvailable: true,
+      },
     });
     vi.mocked(api.get).mockResolvedValueOnce({
       data: {
@@ -190,7 +283,11 @@ describe("deployment availability", () => {
   it("keeps unavailable/error states disabled and permits retry", async () => {
     vi.mocked(api.get).mockRejectedValueOnce(new Error("offline"));
     vi.mocked(api.get).mockResolvedValueOnce({
-      data: { deploymentMode: "community", unavailableLegacySurfaces: [] },
+      data: {
+        deploymentMode: "community",
+        unavailableLegacySurfaces: [],
+        workspaceBuildsAvailable: true,
+      },
     });
     render(
       <RuntimeCapabilitiesProvider>
