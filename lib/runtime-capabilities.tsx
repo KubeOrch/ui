@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 export interface RuntimeCapabilities {
   deploymentMode: "community" | "hosted";
   unavailableLegacySurfaces: string[];
+  workspaceBuildsAvailable?: boolean;
 }
 
 const RuntimeCapabilitiesContext = createContext<{
@@ -22,7 +23,9 @@ async function readRuntimeCapabilities(): Promise<RuntimeCapabilities> {
     !data ||
     !["community", "hosted"].includes(data.deploymentMode) ||
     !Array.isArray(data.unavailableLegacySurfaces) ||
-    !data.unavailableLegacySurfaces.every(value => typeof value === "string")
+    !data.unavailableLegacySurfaces.every(value => typeof value === "string") ||
+    (data.workspaceBuildsAvailable !== undefined &&
+      typeof data.workspaceBuildsAvailable !== "boolean")
   ) {
     throw new Error("Runtime availability could not be verified.");
   }
@@ -89,12 +92,20 @@ function AccountCapabilities({
 export function useLegacySurfaceAvailability(surface: string) {
   const { data, error } = useContext(RuntimeCapabilitiesContext);
   const available = Boolean(
-    data && !data.unavailableLegacySurfaces.includes(surface)
+    data &&
+    !data.unavailableLegacySurfaces.includes(surface) &&
+    (surface !== "builds" ||
+      (data.deploymentMode === "community" &&
+        data.workspaceBuildsAvailable === true))
   );
   const message = available
     ? undefined
     : data
-      ? "This feature is unavailable in hosted mode. Use workspace applications and Observe integrations."
+      ? data.deploymentMode === "community"
+        ? surface === "builds"
+          ? "Source builds are disabled for this Community instance. Ask its administrator to configure a local build driver."
+          : "This feature is unavailable in this Community instance."
+        : "This feature is unavailable in hosted mode. Use workspace applications and Observe integrations."
       : error
         ? "Runtime availability could not be verified. Retry from the message above."
         : "Checking runtime availability...";
