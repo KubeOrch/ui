@@ -250,6 +250,10 @@ describe("workspace build flows", () => {
     ).not.toBeInTheDocument();
   });
   it("shows the actual immutable result and read-only proposed Plan without execution promises", async () => {
+    vi.mocked(getBuild).mockResolvedValue({
+      ...build(),
+      failureCode: "ready_for_review",
+    });
     render(<WorkspaceBuildDetail />);
     await screen.findByText("Ready for Plan review");
     await screen.findByText("Plan review");
@@ -260,6 +264,8 @@ describe("workspace build flows", () => {
       screen.queryByRole("button", { name: /Apply|Approve|Deploy|Run/ })
     ).not.toBeInTheDocument();
     expect(screen.queryByText(/workflow.*updated/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Build stopped/)).not.toBeInTheDocument();
   });
   it("uses current build revision to cancel and hides privileged actions/global Plan reads from restricted viewers", async () => {
     vi.mocked(getBuild).mockResolvedValueOnce({
