@@ -31,6 +31,10 @@ import type {
 } from "@/lib/types/application-delivery";
 import { ReadState } from "./WorkspaceReadState";
 import {
+  ApplicationInsightsPanel,
+  type InsightSelection,
+} from "./ApplicationInsightsPanel";
+import {
   ApplicationCostCanvas,
   desiredGraph,
   observedAmount,
@@ -153,6 +157,8 @@ export function ApplicationDeliveryView({
     };
   }, []);
   const [selected, setSelected] = useState("");
+  const [insightSelection, setInsightSelection] =
+    useState<InsightSelection | null>(null);
   const [hours, setHours] = useState("24");
   const [refresh, setRefresh] = useState(0);
   const key = `${scope}:${application.workspaceId}:${application.id}:${application.environmentId}:${application.updatedAt}`;
@@ -368,6 +374,9 @@ export function ApplicationDeliveryView({
           <ApplicationCostCanvas
             desiredState={application.desiredState}
             costs={costs.data}
+            onInsight={(componentId, mode) =>
+              setInsightSelection({ componentId, mode })
+            }
             state={
               costs.loading
                 ? "loading"
@@ -378,6 +387,13 @@ export function ApplicationDeliveryView({
           />
         </CardContent>
       </Card>
+      <ApplicationInsightsPanel
+        key={key}
+        application={application}
+        scope={scope}
+        selection={insightSelection}
+        select={setInsightSelection}
+      />
     </>
   );
 }

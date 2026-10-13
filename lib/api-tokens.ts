@@ -63,6 +63,8 @@ export const TOKEN_SCOPES = [
   "clusters:read",
   "clusters:write",
   "resources:read",
+  "context:read",
+  "insights:read",
 ] as const;
 export type WorkspaceRole = WorkspaceOption["role"];
 

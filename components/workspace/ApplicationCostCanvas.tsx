@@ -12,6 +12,7 @@ import ReactFlow, {
 import "reactflow/dist/style.css";
 import { Card, CardContent } from "@/components/ui/card";
 import type { ApplicationCostResponse } from "@/lib/types/application-delivery";
+import { Button } from "@/components/ui/button";
 
 export function observedAmount(amount: number, currency: string) {
   return `${currency} ${amount.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 4 })}`;
@@ -21,6 +22,7 @@ type CostNodeData = {
   type: string;
   componentLabel?: string;
   observed: string;
+  onInsight?: (mode: "explain" | "diagnose") => void;
 };
 function CostNode({ data }: NodeProps<CostNodeData>) {
   return (
@@ -34,6 +36,24 @@ function CostNode({ data }: NodeProps<CostNodeData>) {
           <p className="text-muted-foreground">
             Component: {data.componentLabel}
           </p>
+        )}
+        {data.onInsight && (
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => data.onInsight!("explain")}
+            >
+              Explain component
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => data.onInsight!("diagnose")}
+            >
+              Diagnose component
+            </Button>
+          </div>
         )}
       </CardContent>
       <Handle type="source" position={Position.Bottom} isConnectable={false} />
@@ -90,10 +110,12 @@ export function ApplicationCostCanvas({
   desiredState,
   costs,
   state,
+  onInsight,
 }: {
   desiredState: Record<string, unknown>;
   costs?: ApplicationCostResponse;
   state: string;
+  onInsight?: (componentId: string, mode: "explain" | "diagnose") => void;
 }) {
   const graph = useMemo(() => desiredGraph(desiredState), [desiredState]);
   const nodes = useMemo(
@@ -115,10 +137,13 @@ export function ApplicationCostCanvas({
             observed: hasAmount
               ? `${observedAmount(component.cost!, costs!.costs.currency)}${component.status === "stale" ? " (stale)" : ""}`
               : component?.status || state,
+            onInsight: onInsight
+              ? (mode: "explain" | "diagnose") => onInsight(node.id, mode)
+              : undefined,
           },
         };
       }),
-    [graph, costs, state]
+    [graph, costs, state, onInsight]
   );
   if (!nodes.length)
     return (

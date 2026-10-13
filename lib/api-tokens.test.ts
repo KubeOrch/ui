@@ -18,6 +18,8 @@ const readScopes = [
   "agents:read",
   "clusters:read",
   "resources:read",
+  "context:read",
+  "insights:read",
 ];
 const operationalWrites = [
   "applications:write",
