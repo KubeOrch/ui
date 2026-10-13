@@ -1,4 +1,5 @@
 "use client";
+import { workflowWorkspaceId } from "@/lib/workflow-scope";
 
 import React, { useState, useEffect } from "react";
 import { X, Archive, Upload } from "lucide-react";
@@ -124,6 +125,7 @@ export default function WorkflowSettingsPanel({
                   <Label htmlFor="name">Name</Label>
                   <Input
                     id="name"
+                    disabled={workflow.can_edit === false}
                     className="mt-1.5"
                     value={formData.name}
                     onChange={e =>
@@ -137,6 +139,7 @@ export default function WorkflowSettingsPanel({
                   <Label htmlFor="description">Description</Label>
                   <Textarea
                     id="description"
+                    disabled={workflow.can_edit === false}
                     className="mt-1.5"
                     value={formData.description}
                     onChange={e =>
@@ -202,6 +205,7 @@ export default function WorkflowSettingsPanel({
               {workflow?.status !== "archived" && onArchive && (
                 <Button
                   onClick={() => setArchiveDialogOpen(true)}
+                  disabled={workflow.can_edit === false}
                   variant="outline"
                   className="w-full text-destructive hover:bg-destructive/10 hover:text-destructive"
                 >
@@ -219,6 +223,7 @@ export default function WorkflowSettingsPanel({
             <VersionHistory
               workflowId={workflow?.id}
               onRestore={onWorkflowRestore}
+              canWrite={workflow.can_edit !== false}
             />
           </TabsContent>
         </Tabs>
@@ -231,8 +236,9 @@ export default function WorkflowSettingsPanel({
             <AlertDialogTitle>Archive Workflow</AlertDialogTitle>
             <AlertDialogDescription className="text-foreground/80">
               Are you sure you want to archive &quot;{workflow?.name}&quot;?
-              This will also delete all associated Kubernetes resources
-              (Deployments, Services).
+              {workflowWorkspaceId()
+                ? "The workspace definition will be archived."
+                : "This will also delete all associated Kubernetes resources (Deployments, Services)."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

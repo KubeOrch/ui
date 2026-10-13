@@ -1,4 +1,5 @@
 "use client";
+import { workflowHref, workflowWorkspaceId } from "@/lib/workflow-scope";
 
 import React, {
   useCallback,
@@ -2130,7 +2131,7 @@ function WorkflowCanvasContent({
       {/* Top bar with title and actions */}
       <div className="absolute top-4 left-4 z-10 flex items-center gap-3">
         <Button
-          onClick={() => router.push("/dashboard/workflow")}
+          onClick={() => router.push(workflowHref("/dashboard/workflow"))}
           size="sm"
           variant="ghost"
           className="p-2"
@@ -2173,7 +2174,7 @@ function WorkflowCanvasContent({
           </Button>
         )}
 
-        {workflow?.status === "published" && (
+        {workflow?.status === "published" && workflow.can_edit !== false && (
           <Button
             onClick={() => onStatusChange?.("draft")}
             size="sm"
@@ -2189,7 +2190,12 @@ function WorkflowCanvasContent({
             onClick={run}
             size="sm"
             variant="default"
-            disabled={isDeploying || nodes.length === 0}
+            disabled={
+              isDeploying ||
+              nodes.length === 0 ||
+              !onRun ||
+              workflow?.can_edit === false
+            }
           >
             <Rocket className="h-4 w-4 mr-1" />
             {isDeploying ? "Running..." : "Run"}
@@ -2275,10 +2281,14 @@ function WorkflowCanvasContent({
             onEdgesChangeProp?.(restoredEdges as Edge[]);
             toast.success("Workflow restored to previous version");
           }}
-          onImport={() => {
-            setWorkflowSettingsOpen(false);
-            setImportDialogOpen(true);
-          }}
+          onImport={
+            workflowWorkspaceId()
+              ? undefined
+              : () => {
+                  setWorkflowSettingsOpen(false);
+                  setImportDialogOpen(true);
+                }
+          }
         />
       )}
 

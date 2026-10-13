@@ -1,4 +1,6 @@
 "use client";
+import { WorkflowScopeBoundary } from "@/components/workflow/WorkflowScopeBoundary";
+import { workflowHref, workflowWorkspaceId } from "@/lib/workflow-scope";
 
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -38,7 +40,7 @@ const WorkflowCanvas = dynamic(
   }
 );
 
-export default function WorkflowDetailPage() {
+function WorkflowDetailPage() {
   const params = useParams();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -57,7 +59,7 @@ export default function WorkflowDetailPage() {
   // Real-time workflow status updates via SSE - returns Map<nodeId, status>
   const { nodeStatuses } = useWorkflowStatusStream(
     workflowId,
-    !loading && !!workflow
+    !loading && !!workflow && !workflowWorkspaceId()
   );
 
   useEffect(() => {
@@ -112,6 +114,10 @@ export default function WorkflowDetailPage() {
   };
 
   const handleRun = async (currentNodes: Node[], currentEdges: Edge[]) => {
+    if (workflowWorkspaceId())
+      throw new Error(
+        "Execution requires workspace cluster and namespace authorization. Editing and version history remain available."
+      );
     setRunStatus(null);
     // Persist the exact graph being run before publishing a draft.
     if (workflow?.status === "draft") {
@@ -226,9 +232,13 @@ export default function WorkflowDetailPage() {
         if (result.warning) {
           toast.warning(result.warning);
         } else {
-          toast.success("Workflow archived and K8s resources cleaned up");
+          toast.success(
+            workflowWorkspaceId()
+              ? "Workflow archived"
+              : "Workflow archived and K8s resources cleaned up"
+          );
         }
-        router.push("/dashboard/workflow");
+        router.push(workflowHref("/dashboard/workflow"));
       } else {
         toast.success(
           `Workflow ${status === "draft" ? "unpublished" : status}`
@@ -251,7 +261,9 @@ export default function WorkflowDetailPage() {
 
   // Clear the settings query param from URL when settings panel is closed
   const handleCloseSettings = useCallback(() => {
-    router.replace(`/dashboard/workflow/${workflowId}`, { scroll: false });
+    router.replace(workflowHref(`/dashboard/workflow/${workflowId}`), {
+      scroll: false,
+    });
   }, [router, workflowId]);
 
   // Close the logs panel
@@ -279,7 +291,7 @@ export default function WorkflowDetailPage() {
         <Button onClick={loadWorkflow}>Retry</Button>
         <Button
           variant="outline"
-          onClick={() => router.push("/dashboard/workflow")}
+          onClick={() => router.push(workflowHref("/dashboard/workflow"))}
         >
           Back to workflows
         </Button>
@@ -289,13 +301,21 @@ export default function WorkflowDetailPage() {
 
   return (
     <div className="h-screen w-full bg-background flex flex-col">
-      {(runStatus || searchParams.get("run") === "open") && (
+      {workflowWorkspaceId() && (
         <p role="status" className="px-4 py-2 text-sm text-muted-foreground">
-          {runStatus
-            ? `Execution status: ${runStatus}`
-            : "Review your workflow and supply any secret values, then select Run."}
+          Workspace workflow: editing and version history are available.
+          Execution and live status require workspace cluster and namespace
+          authorization.
         </p>
       )}
+      {!workflowWorkspaceId() &&
+        (runStatus || searchParams.get("run") === "open") && (
+          <p role="status" className="px-4 py-2 text-sm text-muted-foreground">
+            {runStatus
+              ? `Execution status: ${runStatus}`
+              : "Review your workflow and supply any secret values, then select Run."}
+          </p>
+        )}
       <div className="flex-1 min-h-0">
         <WorkflowCanvas
           workflow={workflow}
@@ -305,11 +325,11 @@ export default function WorkflowDetailPage() {
           onNodesChange={handleNodesChange}
           onEdgesChange={handleEdgesChange}
           onSave={handleSave}
-          onRun={handleRun}
+          onRun={workflowWorkspaceId() ? undefined : handleRun}
           onStatusChange={handleStatusChange}
           onArchive={() => handleStatusChange("archived")}
           onWorkflowUpdate={updated => setWorkflow(updated)}
-          editable={workflow?.status === "draft"}
+          editable={workflow?.status === "draft" && workflow.can_edit !== false}
           openSettings={openSettings}
           onCloseSettings={handleCloseSettings}
           executionLogs={executionLogs}
@@ -319,4 +339,8 @@ export default function WorkflowDetailPage() {
       </div>
     </div>
   );
+}
+
+export default function WorkflowPageBoundary() {
+  return <WorkflowScopeBoundary page={WorkflowDetailPage} />;
 }

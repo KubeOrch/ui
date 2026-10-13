@@ -1,4 +1,22 @@
 import api from "@/lib/api";
+import {
+  workflowCollectionPath,
+  workflowWorkspaceId,
+} from "@/lib/workflow-scope";
+import { workflowSessionIdentity } from "@/lib/workflow-identity";
+
+async function workflowRequest<T>(request: () => Promise<T>): Promise<T> {
+  const scope = workflowWorkspaceId();
+  const identity = workflowSessionIdentity();
+  const result = await request();
+  if (
+    scope !== workflowWorkspaceId() ||
+    identity !== workflowSessionIdentity()
+  ) {
+    throw new Error("Workflow context changed; reload the selected workspace.");
+  }
+  return result;
+}
 
 export interface WorkflowNode {
   id: string;
@@ -23,6 +41,8 @@ export interface Workflow {
   status: "draft" | "published" | "archived";
   nodes: WorkflowNode[];
   edges: WorkflowEdge[];
+  workspace_id?: string;
+  can_edit?: boolean;
   owner_id: string;
   cluster_id: string;
   created_at: string;
@@ -37,7 +57,7 @@ export interface Workflow {
 export interface CreateWorkflowRequest {
   name: string;
   description?: string;
-  cluster_id: string;
+  cluster_id?: string;
 }
 
 export interface UpdateWorkflowRequest {
@@ -90,25 +110,33 @@ export async function getDashboardStats(): Promise<DashboardStatsResponse> {
 
 // Create a new workflow
 export async function createWorkflow(data: CreateWorkflowRequest) {
-  const response = await api.post("/workflows", data);
+  const response = await workflowRequest(() =>
+    api.post(workflowCollectionPath(), data)
+  );
   return response.data;
 }
 
 // List all workflows
 export async function listWorkflows() {
-  const response = await api.get("/workflows");
+  const response = await workflowRequest(() =>
+    api.get(workflowCollectionPath())
+  );
   return response.data.workflows || [];
 }
 
 // Get a specific workflow
 export async function getWorkflow(id: string) {
-  const response = await api.get(`/workflows/${id}`);
+  const response = await workflowRequest(() =>
+    api.get(`${workflowCollectionPath()}/${id}`)
+  );
   return response.data;
 }
 
 // Update a workflow
 export async function updateWorkflow(id: string, data: UpdateWorkflowRequest) {
-  const response = await api.put(`/workflows/${id}`, data);
+  const response = await workflowRequest(() =>
+    api.put(`${workflowCollectionPath()}/${id}`, data)
+  );
   return response.data;
 }
 
@@ -119,11 +147,13 @@ export async function saveWorkflow(
   edges: WorkflowEdge[],
   description?: string
 ) {
-  const response = await api.post(`/workflows/${id}/save`, {
-    nodes,
-    edges,
-    description,
-  });
+  const response = await workflowRequest(() =>
+    api.post(`${workflowCollectionPath()}/${id}/save`, {
+      nodes,
+      edges,
+      description,
+    })
+  );
   return response.data;
 }
 
@@ -139,21 +169,27 @@ export async function runWorkflow(
   id: string,
   triggerData?: Record<string, any>
 ): Promise<RunWorkflowResponse> {
-  const response = await api.post(`/workflows/${id}/run`, {
-    trigger_data: triggerData || {},
-  });
+  const response = await workflowRequest(() =>
+    api.post(`${workflowCollectionPath()}/${id}/run`, {
+      trigger_data: triggerData || {},
+    })
+  );
   return response.data;
 }
 
 // Delete a workflow
 export async function deleteWorkflow(id: string) {
-  const response = await api.delete(`/workflows/${id}`);
+  const response = await workflowRequest(() =>
+    api.delete(`${workflowCollectionPath()}/${id}`)
+  );
   return response.data;
 }
 
 // Clone a workflow
 export async function cloneWorkflow(id: string, newName: string) {
-  const response = await api.post(`/workflows/${id}/clone`, { name: newName });
+  const response = await workflowRequest(() =>
+    api.post(`${workflowCollectionPath()}/${id}/clone`, { name: newName })
+  );
   return response.data;
 }
 
@@ -162,13 +198,17 @@ export async function updateWorkflowStatus(
   id: string,
   status: "draft" | "published" | "archived"
 ) {
-  const response = await api.put(`/workflows/${id}/status`, { status });
+  const response = await workflowRequest(() =>
+    api.put(`${workflowCollectionPath()}/${id}/status`, { status })
+  );
   return response.data;
 }
 
 // Get workflow runs
 export async function getWorkflowRuns(id: string, limit: number = 10) {
-  const response = await api.get(`/workflows/${id}/runs?limit=${limit}`);
+  const response = await workflowRequest(() =>
+    api.get(`${workflowCollectionPath()}/${id}/runs?limit=${limit}`)
+  );
   return response.data.runs || [];
 }
 
@@ -228,8 +268,10 @@ export async function getWorkflowVersions(
   page: number = 1,
   limit: number = 10
 ): Promise<VersionsResponse> {
-  const response = await api.get(
-    `/workflows/${workflowId}/versions?page=${page}&limit=${limit}`
+  const response = await workflowRequest(() =>
+    api.get(
+      `${workflowCollectionPath()}/${workflowId}/versions?page=${page}&limit=${limit}`
+    )
   );
   return response.data;
 }
@@ -239,8 +281,8 @@ export async function getWorkflowVersion(
   workflowId: string,
   version: number
 ): Promise<WorkflowVersion> {
-  const response = await api.get(
-    `/workflows/${workflowId}/versions/${version}`
+  const response = await workflowRequest(() =>
+    api.get(`${workflowCollectionPath()}/${workflowId}/versions/${version}`)
   );
   return response.data;
 }
@@ -250,7 +292,9 @@ export async function createWorkflowVersion(
   workflowId: string,
   data: { name?: string; tag?: string; description?: string }
 ): Promise<{ message: string; version: WorkflowVersion }> {
-  const response = await api.post(`/workflows/${workflowId}/versions`, data);
+  const response = await workflowRequest(() =>
+    api.post(`${workflowCollectionPath()}/${workflowId}/versions`, data)
+  );
   return response.data;
 }
 
@@ -260,9 +304,11 @@ export async function updateWorkflowVersion(
   version: number,
   data: { name?: string; tag?: string; description?: string }
 ): Promise<{ message: string; version: WorkflowVersion }> {
-  const response = await api.put(
-    `/workflows/${workflowId}/versions/${version}`,
-    data
+  const response = await workflowRequest(() =>
+    api.put(
+      `${workflowCollectionPath()}/${workflowId}/versions/${version}`,
+      data
+    )
   );
   return response.data;
 }
@@ -272,8 +318,10 @@ export async function restoreWorkflowVersion(
   workflowId: string,
   version: number
 ): Promise<{ message: string; version: WorkflowVersion; workflow: Workflow }> {
-  const response = await api.post(
-    `/workflows/${workflowId}/versions/${version}/restore`
+  const response = await workflowRequest(() =>
+    api.post(
+      `${workflowCollectionPath()}/${workflowId}/versions/${version}/restore`
+    )
   );
   return response.data;
 }
@@ -284,8 +332,29 @@ export async function compareWorkflowVersions(
   v1: number,
   v2: number
 ): Promise<VersionDiff> {
-  const response = await api.get(
-    `/workflows/${workflowId}/versions/compare?v1=${v1}&v2=${v2}`
+  const response = await workflowRequest(() =>
+    api.get(
+      `${workflowCollectionPath()}/${workflowId}/versions/compare?v1=${v1}&v2=${v2}`
+    )
+  );
+  return response.data;
+}
+
+export async function listLegacyWorkflows(): Promise<Workflow[]> {
+  if (!workflowWorkspaceId()) return [];
+  const response = await workflowRequest(() =>
+    api.get(`${workflowCollectionPath()}/legacy`)
+  );
+  return response.data.workflows || [];
+}
+
+export async function migrateWorkflow(
+  workflowId: string
+): Promise<{ workflow: Workflow }> {
+  if (!workflowWorkspaceId())
+    throw new Error("Select a target workspace first.");
+  const response = await workflowRequest(() =>
+    api.post(`${workflowCollectionPath()}/migrate`, { workflow_id: workflowId })
   );
   return response.data;
 }

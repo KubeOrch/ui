@@ -1,4 +1,5 @@
 "use client";
+import { workflowHref } from "@/lib/workflow-scope";
 
 import React, { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
@@ -19,12 +20,14 @@ import RestoreConfirmDialog from "./RestoreConfirmDialog";
 
 interface VersionHistoryProps {
   workflowId: string;
+  canWrite?: boolean;
   onRestore?: (nodes: WorkflowNode[], edges: WorkflowEdge[]) => void;
 }
 
 export default function VersionHistory({
   workflowId,
   onRestore,
+  canWrite = true,
 }: VersionHistoryProps) {
   const router = useRouter();
   const [versions, setVersions] = useState<WorkflowVersion[]>([]);
@@ -64,7 +67,9 @@ export default function VersionHistory({
   const handleCompare = (version: WorkflowVersion) => {
     // Navigate to compare page with this version and the latest version
     router.push(
-      `/dashboard/workflow/${workflowId}/compare?v1=${version.version}&v2=${latestVersion}`
+      workflowHref(
+        `/dashboard/workflow/${workflowId}/compare?v1=${version.version}&v2=${latestVersion}`
+      )
     );
   };
 
@@ -134,7 +139,11 @@ export default function VersionHistory({
       {/* Header */}
       <div className="flex items-center justify-between p-4 border-b shrink-0">
         <h3 className="text-sm font-medium">Version History</h3>
-        <Button size="sm" onClick={() => setCreateDialogOpen(true)}>
+        <Button
+          size="sm"
+          disabled={!canWrite}
+          onClick={() => setCreateDialogOpen(true)}
+        >
           <Plus className="h-4 w-4 mr-1" />
           Save Version
         </Button>
@@ -157,6 +166,7 @@ export default function VersionHistory({
               isCurrent={page === 1 && index === 0}
               latestVersion={latestVersion}
               onRestore={() => handleRestoreClick(version)}
+              canRestore={canWrite}
               onCompare={() => handleCompare(version)}
             />
           ))

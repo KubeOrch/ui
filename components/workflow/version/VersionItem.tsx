@@ -17,6 +17,7 @@ import type { WorkflowVersion } from "@/lib/services/workflow";
 
 interface VersionItemProps {
   version: WorkflowVersion;
+  canRestore?: boolean;
   isCurrent: boolean;
   latestVersion: number;
   onRestore: () => void;
@@ -42,6 +43,7 @@ export default function VersionItem({
   latestVersion,
   onRestore,
   onCompare,
+  canRestore = true,
 }: VersionItemProps) {
   const formatDate = (dateStr: string) => {
     const date = new Date(dateStr);
@@ -97,6 +99,7 @@ export default function VersionItem({
                 size="sm"
                 className="h-7 px-2"
                 onClick={onRestore}
+                disabled={!canRestore}
                 title="Restore this version"
               >
                 <RotateCcw className="h-3.5 w-3.5" />

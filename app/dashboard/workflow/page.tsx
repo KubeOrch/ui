@@ -1,4 +1,7 @@
 "use client";
+import { WorkflowContextControls } from "@/components/workflow/WorkflowContextControls";
+import { WorkflowScopeBoundary } from "@/components/workflow/WorkflowScopeBoundary";
+import { workflowHref, workflowWorkspaceId } from "@/lib/workflow-scope";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -63,12 +66,15 @@ import {
 } from "@/lib/services/workflow";
 import { clusterService } from "@/lib/services/cluster";
 
-export default function WorkflowPage() {
+function WorkflowPage() {
   const router = useRouter();
   const [workflows, setWorkflows] = useState<Workflow[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [hasClusters, setHasClusters] = useState(false);
+  const [workspaceCanWrite, setWorkspaceCanWrite] = useState(
+    !workflowWorkspaceId()
+  );
   const [archiveDialog, setArchiveDialog] = useState<{
     open: boolean;
     id: string;
@@ -89,12 +95,15 @@ export default function WorkflowPage() {
     { label: "Workflow Designer" },
   ];
 
-  const pageActions = hasClusters ? (
-    <Button onClick={() => router.push("/dashboard/workflow/new")}>
-      <Plus className="mr-2 h-4 w-4" />
-      New Workflow
-    </Button>
-  ) : null;
+  const pageActions =
+    hasClusters && workspaceCanWrite ? (
+      <Button
+        onClick={() => router.push(workflowHref("/dashboard/workflow/new"))}
+      >
+        <Plus className="mr-2 h-4 w-4" />
+        New Workflow
+      </Button>
+    ) : null;
 
   useEffect(() => {
     checkClustersAndLoadWorkflows();
@@ -106,6 +115,12 @@ export default function WorkflowPage() {
     setCheckingClusters(true);
     setLoadError(null);
     let hasAnyClusters = false;
+    if (workflowWorkspaceId()) {
+      setHasClusters(true);
+      setCheckingClusters(false);
+      await loadWorkflows();
+      return;
+    }
     try {
       // First check if any clusters exist
       const clusterData = await clusterService.listClusters();
@@ -153,7 +168,11 @@ export default function WorkflowPage() {
       if (result.warning) {
         toast.warning(result.warning);
       } else {
-        toast.success("Workflow archived and K8s resources cleaned up");
+        toast.success(
+          workflowWorkspaceId()
+            ? "Workflow archived"
+            : "Workflow archived and K8s resources cleaned up"
+        );
       }
       loadWorkflows();
     } catch {
@@ -181,7 +200,7 @@ export default function WorkflowPage() {
       toast.success("Workflow cloned successfully");
       setCloneDialog({ open: false, id: "", originalName: "" });
       setCloneName("");
-      router.push(`/dashboard/workflow/${result.id}`);
+      router.push(workflowHref(`/dashboard/workflow/${result.id}`));
     } catch {
       toast.error("Failed to clone workflow");
     } finally {
@@ -230,6 +249,10 @@ export default function WorkflowPage() {
         breadcrumbs={breadcrumbs}
         actions={pageActions}
       >
+        <WorkflowContextControls
+          reload={loadWorkflows}
+          onWritePermission={setWorkspaceCanWrite}
+        />
         {loading || checkingClusters ? (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {[1, 2, 3].map(i => (
@@ -267,7 +290,12 @@ export default function WorkflowPage() {
               <p className="text-muted-foreground mb-4">
                 Create your first workflow to get started
               </p>
-              <Button onClick={() => router.push("/dashboard/workflow/new")}>
+              <Button
+                disabled={!workspaceCanWrite}
+                onClick={() =>
+                  router.push(workflowHref("/dashboard/workflow/new"))
+                }
+              >
                 <Plus className="mr-2 h-4 w-4" />
                 Create Workflow
               </Button>
@@ -280,7 +308,9 @@ export default function WorkflowPage() {
                 key={workflow.id}
                 className="hover:shadow-lg transition-shadow cursor-pointer"
                 onClick={() =>
-                  router.push(`/dashboard/workflow/${workflow.id}`)
+                  router.push(
+                    workflowHref(`/dashboard/workflow/${workflow.id}`)
+                  )
                 }
               >
                 <CardHeader>
@@ -295,65 +325,71 @@ export default function WorkflowPage() {
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
                       {getStatusBadge(workflow.status)}
-                      {workflow.status !== "archived" && (
-                        <DropdownMenu>
-                          <DropdownMenuTrigger
-                            asChild
-                            onClick={e => e.stopPropagation()}
-                          >
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-6 w-4 cursor-pointer hover:bg-transparent focus:bg-transparent active:bg-transparent"
+                      {workflow.status !== "archived" &&
+                        workflow.can_edit !== false && (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger
+                              asChild
+                              onClick={e => e.stopPropagation()}
                             >
-                              <MoreVertical className="h-4 w-4" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem
-                              onClick={e => {
-                                e.stopPropagation();
-                                router.push(
-                                  `/dashboard/workflow/${workflow.id}?settings=open`
-                                );
-                              }}
-                            >
-                              <Edit className="mr-2 h-4 w-4" />
-                              Edit
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={e => {
-                                e.stopPropagation();
-                                handleClone(workflow.id, workflow.name);
-                              }}
-                            >
-                              <Copy className="mr-2 h-4 w-4" />
-                              Clone
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={e => {
-                                e.stopPropagation();
-                                router.push(
-                                  `/dashboard/workflow/${workflow.id}?run=open`
-                                );
-                              }}
-                            >
-                              <Play className="mr-2 h-4 w-4" />
-                              Run
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              className="text-destructive hover:bg-red-50 focus:bg-red-50 dark:hover:bg-red-950 dark:focus:bg-red-950 hover:text-destructive focus:text-destructive"
-                              onClick={e => {
-                                e.stopPropagation();
-                                handleArchive(workflow.id, workflow.name);
-                              }}
-                            >
-                              <Trash2 className="mr-2 h-4 w-4 text-destructive" />
-                              Archive
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      )}
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-6 w-4 cursor-pointer hover:bg-transparent focus:bg-transparent active:bg-transparent"
+                              >
+                                <MoreVertical className="h-4 w-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem
+                                onClick={e => {
+                                  e.stopPropagation();
+                                  router.push(
+                                    workflowHref(
+                                      `/dashboard/workflow/${workflow.id}?settings=open`
+                                    )
+                                  );
+                                }}
+                              >
+                                <Edit className="mr-2 h-4 w-4" />
+                                Edit
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={e => {
+                                  e.stopPropagation();
+                                  handleClone(workflow.id, workflow.name);
+                                }}
+                              >
+                                <Copy className="mr-2 h-4 w-4" />
+                                Clone
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                disabled={!!workflowWorkspaceId()}
+                                onClick={e => {
+                                  e.stopPropagation();
+                                  router.push(
+                                    workflowHref(
+                                      `/dashboard/workflow/${workflow.id}?run=open`
+                                    )
+                                  );
+                                }}
+                              >
+                                <Play className="mr-2 h-4 w-4" />
+                                Run
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                className="text-destructive hover:bg-red-50 focus:bg-red-50 dark:hover:bg-red-950 dark:focus:bg-red-950 hover:text-destructive focus:text-destructive"
+                                onClick={e => {
+                                  e.stopPropagation();
+                                  handleArchive(workflow.id, workflow.name);
+                                }}
+                              >
+                                <Trash2 className="mr-2 h-4 w-4 text-destructive" />
+                                Archive
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        )}
                     </div>
                   </div>
                 </CardHeader>
@@ -422,8 +458,9 @@ export default function WorkflowPage() {
             <AlertDialogTitle>Archive Workflow</AlertDialogTitle>
             <AlertDialogDescription className="text-foreground/80">
               Are you sure you want to archive &quot;{archiveDialog.name}&quot;?
-              This will also delete all associated Kubernetes resources
-              (Deployments, Services).
+              {workflowWorkspaceId()
+                ? "The workspace definition will be archived."
+                : "This will also delete all associated Kubernetes resources (Deployments, Services)."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -492,4 +529,8 @@ export default function WorkflowPage() {
       </Dialog>
     </AppLayout>
   );
+}
+
+export default function WorkflowPageBoundary() {
+  return <WorkflowScopeBoundary page={WorkflowPage} />;
 }
