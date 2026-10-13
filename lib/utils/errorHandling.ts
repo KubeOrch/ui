@@ -7,6 +7,7 @@ interface ApiError {
     data?: {
       error?: string;
       message?: string;
+      detail?: string;
     };
     status?: number;
   };
@@ -28,6 +29,7 @@ export function getErrorMessage(
     const apiError = error as ApiError;
 
     // Try to get error message from API response
+    if (apiError.response?.data?.detail) return apiError.response.data.detail;
     if (apiError.response?.data?.error) {
       return apiError.response.data.error;
     }

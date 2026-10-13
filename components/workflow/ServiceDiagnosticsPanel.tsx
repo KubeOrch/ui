@@ -1,4 +1,5 @@
 "use client";
+import { workflowCollectionPath } from "@/lib/workflow-scope";
 
 import React, { useState, useEffect, useCallback } from "react";
 import {
@@ -79,7 +80,7 @@ export function ServiceDiagnosticsPanel({
     setIsLoading(true);
     try {
       const { data } = await api.get<DiagnosticResult>(
-        `/workflows/${workflowId}/nodes/${nodeId}/diagnostics`
+        `${workflowCollectionPath()}/${workflowId}/nodes/${nodeId}/diagnostics`
       );
       setDiagnostics(data);
 
@@ -102,7 +103,7 @@ export function ServiceDiagnosticsPanel({
       setIsLoadingTemplate(true);
       try {
         const { data } = await api.get<FixTemplate>(
-          `/workflows/${workflowId}/nodes/${nodeId}/fix-template/${fixType}`
+          `${workflowCollectionPath()}/${workflowId}/nodes/${nodeId}/fix-template/${fixType}`
         );
         setFixTemplate(data);
         setEditableYAML(data.yaml);
@@ -155,7 +156,7 @@ export function ServiceDiagnosticsPanel({
         fixMode === "manual" ? editableYAML : fixTemplate?.yaml;
 
       const response = await api.post(
-        `/workflows/${workflowId}/nodes/${nodeId}/fix`,
+        `${workflowCollectionPath()}/${workflowId}/nodes/${nodeId}/fix`,
         {
           fixType: selectedFix,
           yaml: yamlToApply,

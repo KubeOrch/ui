@@ -44,7 +44,11 @@ vi.mock("../DaemonSetNode", () => ({ default: () => null }));
 vi.mock("../HPANode", () => ({ default: () => null }));
 vi.mock("../NetworkPolicyNode", () => ({ default: () => null }));
 vi.mock("../NodeSettingsPanel", () => ({ default: () => null }));
-vi.mock("../WorkflowSettingsPanel", () => ({ default: () => null }));
+vi.mock("../WorkflowSettingsPanel", () => ({
+  default: ({ onImport }: any) => (
+    <button disabled={!onImport}>Import workflow</button>
+  ),
+}));
 vi.mock("../CommandPalette", () => ({ default: () => null }));
 vi.mock("../MiniLogsPanel", () => ({ MiniLogsPanel: () => null }));
 vi.mock("../ImportDialog", () => ({ ImportDialog: () => null }));
@@ -58,6 +62,7 @@ const nodes = [
 ];
 beforeEach(() => {
   vi.clearAllMocks();
+  window.history.replaceState({}, "", "/dashboard/workflow");
   vi.mocked(useLegacySurfaceAvailability).mockReturnValue({
     available: true,
     message: undefined,
@@ -79,14 +84,12 @@ describe("WorkflowCanvas real execution", () => {
       "Unavailable in hosted mode"
     );
   });
-  it("reports missing executor once without simulated success or deployment validation", async () => {
+  it("disables execution when no executor is supplied", async () => {
     render(<WorkflowCanvas initialNodes={nodes} />);
-    fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledExactlyOnceWith(
-        "Execution is unavailable. Open a saved workflow to run it."
-      )
-    );
+    const runButton = screen.getByRole("button", { name: "Run" });
+    expect(runButton).toBeDisabled();
+    fireEvent.click(runButton);
+    expect(toast.error).not.toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
   });
   it("passes the current graph to executor and reports a rejection once", async () => {
@@ -138,4 +141,43 @@ describe("WorkflowCanvas real execution", () => {
       expect(screen.getByRole("button", { name: "Run" })).toBeEnabled()
     );
   });
+});
+
+it("preserves Community import even for a legacy JSON zero workspace ID", async () => {
+  render(
+    <WorkflowCanvas
+      workflow={
+        {
+          id: "legacy",
+          status: "draft",
+          workspace_id: "000000000000000000000000",
+        } as any
+      }
+      initialNodes={nodes}
+      openSettings
+    />
+  );
+  expect(
+    await screen.findByRole("button", { name: "Import workflow" })
+  ).toBeEnabled();
+});
+
+it("disables legacy import for an explicit workspace definition", async () => {
+  window.history.replaceState(
+    {},
+    "",
+    "/dashboard/workflow/scoped?workspaceId=workspace-a"
+  );
+  render(
+    <WorkflowCanvas
+      workflow={
+        { id: "scoped", status: "draft", workspace_id: "workspace-a" } as any
+      }
+      initialNodes={nodes}
+      openSettings
+    />
+  );
+  expect(
+    await screen.findByRole("button", { name: "Import workflow" })
+  ).toBeDisabled();
 });

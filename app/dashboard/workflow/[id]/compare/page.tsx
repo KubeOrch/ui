@@ -1,4 +1,6 @@
 "use client";
+import { WorkflowScopeBoundary } from "@/components/workflow/WorkflowScopeBoundary";
+import { workflowHref } from "@/lib/workflow-scope";
 
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -33,7 +35,7 @@ type NodeType =
   | "hpa"
   | "networkpolicy";
 
-export default function WorkflowComparePage() {
+function WorkflowComparePage() {
   const params = useParams();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -95,7 +97,7 @@ export default function WorkflowComparePage() {
     async function loadData() {
       if (!v1 || !v2) {
         toast.error("Missing version parameters");
-        router.push(`/dashboard/workflow/${workflowId}`);
+        router.push(workflowHref(`/dashboard/workflow/${workflowId}`));
         return;
       }
 
@@ -112,7 +114,7 @@ export default function WorkflowComparePage() {
       } catch (error) {
         console.error("Failed to load versions for comparison:", error);
         toast.error("Failed to load versions");
-        router.push(`/dashboard/workflow/${workflowId}`);
+        router.push(workflowHref(`/dashboard/workflow/${workflowId}`));
       } finally {
         setLoading(false);
       }
@@ -122,7 +124,9 @@ export default function WorkflowComparePage() {
   }, [workflowId, v1, v2, router]);
 
   const handleBack = () => {
-    router.push(`/dashboard/workflow/${workflowId}?settings=open`);
+    router.push(
+      workflowHref(`/dashboard/workflow/${workflowId}?settings=open`)
+    );
   };
 
   if (loading) {
@@ -211,4 +215,8 @@ export default function WorkflowComparePage() {
       />
     </div>
   );
+}
+
+export default function WorkflowPageBoundary() {
+  return <WorkflowScopeBoundary page={WorkflowComparePage} />;
 }

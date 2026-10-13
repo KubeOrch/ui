@@ -4,8 +4,12 @@ import WorkflowPage from "../page";
 import { listWorkflows } from "@/lib/services/workflow";
 import { clusterService } from "@/lib/services/cluster";
 import { toast } from "sonner";
+import { getWorkspace } from "@/lib/services/platform";
 const state = vi.hoisted(() => ({ push: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: state.push }) }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: state.push }),
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock("@/components/layout/AppLayout", () => ({
   AppLayout: ({ children }: any) => <div>{children}</div>,
 }));
@@ -28,11 +32,21 @@ vi.mock("@/lib/services/workflow", () => ({
 vi.mock("@/lib/services/cluster", () => ({
   clusterService: { listClusters: vi.fn() },
 }));
+vi.mock("@/lib/services/platform", () => ({
+  getWorkspace: vi.fn(),
+  listWorkspaces: vi.fn(),
+}));
 vi.mock("sonner", () => ({
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
 beforeEach(() => {
   vi.clearAllMocks();
+  window.history.replaceState({}, "", "/dashboard/workflow");
+  vi.mocked(getWorkspace).mockResolvedValue({
+    id: "a",
+    name: "Workspace A",
+    role: "viewer",
+  } as any);
   vi.mocked(clusterService.listClusters).mockResolvedValue({
     clusters: [{ id: "c1" }],
   } as any);
@@ -73,4 +87,18 @@ describe("workflow list", () => {
       expect(screen.queryByRole("alert")).toBeNull();
     }
   );
+});
+
+it("shows workspace definitions without a legacy cluster query and disables viewer creation", async () => {
+  window.history.replaceState({}, "", "/dashboard/workflow?workspaceId=a");
+  vi.mocked(listWorkflows).mockResolvedValue([]);
+  render(<WorkflowPage />);
+  expect(
+    await screen.findByRole("button", { name: "Create Workflow" })
+  ).toBeDisabled();
+  expect(clusterService.listClusters).not.toHaveBeenCalled();
+  await screen.findByText(/Workspace A \(viewer\)/);
+  expect(
+    screen.getByRole("button", { name: "Create Workflow" })
+  ).toBeDisabled();
 });

@@ -1,4 +1,7 @@
 "use client";
+import { WorkspaceNewWorkflow } from "@/components/workflow/WorkspaceNewWorkflow";
+import { WorkflowScopeBoundary } from "@/components/workflow/WorkflowScopeBoundary";
+import { workflowHref, workflowWorkspaceId } from "@/lib/workflow-scope";
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
@@ -65,7 +68,7 @@ const nodeTypeIcons: Record<string, React.ReactNode> = {
   ingress: <Layers className="h-4 w-4" />,
 };
 
-export default function NewWorkflowPage() {
+function NewWorkflowPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [loadingClusters, setLoadingClusters] = useState(true);
@@ -481,7 +484,7 @@ export default function NewWorkflowPage() {
           analysis: mergedAnalysis,
         });
         toast.success("Workflow created successfully");
-        router.push(`/dashboard/workflow/${result.workflow.id}`);
+        router.push(workflowHref(`/dashboard/workflow/${result.workflow.id}`));
       } else {
         // Create blank workflow
         const result = await createWorkflow({
@@ -490,7 +493,7 @@ export default function NewWorkflowPage() {
           cluster_id: formData.cluster_id,
         });
         toast.success("Workflow created successfully");
-        router.push(`/dashboard/workflow/${result.id}`);
+        router.push(workflowHref(`/dashboard/workflow/${result.id}`));
       }
     } catch (error: unknown) {
       console.error("Failed to create workflow:", error);
@@ -511,7 +514,7 @@ export default function NewWorkflowPage() {
     <Button
       variant="outline"
       size="sm"
-      onClick={() => router.push("/dashboard/workflow")}
+      onClick={() => router.push(workflowHref("/dashboard/workflow"))}
     >
       <ArrowLeft className="mr-2 h-4 w-4" />
       Back to Workflows
@@ -931,7 +934,9 @@ export default function NewWorkflowPage() {
                     type="button"
                     variant="outline"
                     className="w-full"
-                    onClick={() => router.push("/dashboard/workflow")}
+                    onClick={() =>
+                      router.push(workflowHref("/dashboard/workflow"))
+                    }
                     disabled={loading}
                   >
                     Cancel
@@ -944,4 +949,12 @@ export default function NewWorkflowPage() {
       </PageContainer>
     </AppLayout>
   );
+}
+
+export default function WorkflowPageBoundary() {
+  return <WorkflowScopeBoundary page={WorkflowCreationRouter} />;
+}
+
+function WorkflowCreationRouter() {
+  return workflowWorkspaceId() ? <WorkspaceNewWorkflow /> : <NewWorkflowPage />;
 }
