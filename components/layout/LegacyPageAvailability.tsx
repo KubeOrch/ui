@@ -1,0 +1,62 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useSearchParams } from "next/navigation";
+import { useLegacySurfaceAvailability } from "@/lib/runtime-capabilities";
+import { AppLayout } from "./AppLayout";
+import { PageContainer } from "./PageContainer";
+import { Button } from "@/components/ui/button";
+
+export function legacyPageSurface(
+  pathname: string,
+  workspaceId: string | null
+): string | undefined {
+  if (pathname === "/dashboard" || pathname === "/dashboard/")
+    return "dashboard";
+  const section = pathname.split("/")[2];
+  if (section === "workflow") return workspaceId ? undefined : "workflows";
+  if (section === "clusters") return "clusters";
+  if (section === "resources") return "resources";
+  if (section === "build") return "builds";
+  if (section === "notifications") return "user-notifications";
+  if (section === "monitoring")
+    return pathname.split("/")[3] === "alerts" ? "alerts" : "metrics";
+  if (section === "integrations") {
+    const integration = pathname.split("/")[3];
+    if (!integration || integration === "registries") return "registries";
+    if (integration === "notifications") return "notifications";
+  }
+  return undefined;
+}
+
+// Do not mount closed pages: their fetching and stream effects cannot present
+// unavailable infrastructure as a transient failure or enter retry loops.
+export function LegacyPageAvailability({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const surface = legacyPageSurface(pathname, params.get("workspaceId"));
+  const availability = useLegacySurfaceAvailability(surface || "");
+  if (!surface || availability.available) return <>{children}</>;
+  return (
+    <AppLayout>
+      <PageContainer
+        title="Feature availability"
+        description={availability.message}
+      >
+        <div role="status" className="space-y-4 py-6 text-sm">
+          <p>
+            Workspace applications and Observe integrations are available from
+            the workspace views.
+          </p>
+          <Button asChild variant="outline">
+            <Link href="/dashboard/applications">Open applications</Link>
+          </Button>
+        </div>
+      </PageContainer>
+    </AppLayout>
+  );
+}

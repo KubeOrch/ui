@@ -27,6 +27,7 @@ import { Plus, Save, Rocket, Settings, ArrowLeft, Edit } from "lucide-react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { getErrorMessage } from "@/lib/utils/errorHandling";
+import { useLegacySurfaceAvailability } from "@/lib/runtime-capabilities";
 import { useWorkflowStore, WorkflowNodeData } from "@/stores/WorkflowStore";
 import DeploymentNode from "./DeploymentNode";
 import ServiceNode from "./ServiceNode";
@@ -126,6 +127,7 @@ function WorkflowCanvasContent({
   onCloseLogs,
 }: WorkflowCanvasProps) {
   const router = useRouter();
+  const execution = useLegacySurfaceAvailability("workflows");
   const [nodes, setNodes, onNodesChange] = useNodesState([]);
   const [edges, setEdges, onEdgesChange] = useEdgesState([]);
   const [nodeId, setNodeId] = useState(1);
@@ -2048,6 +2050,10 @@ function WorkflowCanvasContent({
   }, [nodes, edges, onSave]);
 
   const run = useCallback(async () => {
+    if (!execution.available) {
+      toast.error(execution.message);
+      return;
+    }
     setIsDeploying(true);
     try {
       if (!onRun) {
@@ -2071,7 +2077,7 @@ function WorkflowCanvasContent({
     } finally {
       setIsDeploying(false);
     }
-  }, [onRun, nodes, edges]);
+  }, [onRun, nodes, edges, execution.available, execution.message]);
 
   const handleSettingsUpdate = useCallback(
     (nodeId: string, data: WorkflowNodeData) => {
@@ -2189,11 +2195,18 @@ function WorkflowCanvasContent({
             onClick={run}
             size="sm"
             variant="default"
-            disabled={isDeploying || nodes.length === 0}
+            disabled={isDeploying || nodes.length === 0 || !execution.available}
+            title={execution.message}
           >
             <Rocket className="h-4 w-4 mr-1" />
             {isDeploying ? "Running..." : "Run"}
           </Button>
+        )}
+
+        {!execution.available && (
+          <span role="status" className="text-sm text-muted-foreground">
+            {execution.message}
+          </span>
         )}
 
         {editable && (

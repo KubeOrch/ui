@@ -12,6 +12,7 @@ import {
   ClusterSearchResult,
 } from "@/lib/services/search";
 import { useSidebarStore } from "@/stores/SidebarStore";
+import { useLegacySurfaceAvailability } from "@/lib/runtime-capabilities";
 import {
   Home,
   GitBranch,
@@ -101,6 +102,7 @@ export function GlobalCommandPalette({
 }: GlobalCommandPaletteProps) {
   const router = useRouter();
   const [query, setQuery] = useState("");
+  const searchAccess = useLegacySurfaceAvailability("search");
   const [results, setResults] = useState<SearchResults | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const { setMenuOpen } = useSidebarStore();
@@ -116,27 +118,31 @@ export function GlobalCommandPalette({
 
   // Debounced search (300ms) - only when 3+ characters
   useEffect(() => {
-    if (query.length < 3) {
+    if (!searchAccess.available || query.length < 3) {
       setResults(null);
       setIsSearching(false);
       return;
     }
 
     setIsSearching(true);
+    let current = true;
     const timer = setTimeout(async () => {
       try {
         const data = await search(query);
-        setResults(data);
+        if (current) setResults(data);
       } catch (error) {
         console.error("Search failed:", error);
-        setResults(null);
+        if (current) setResults(null);
       } finally {
-        setIsSearching(false);
+        if (current) setIsSearching(false);
       }
     }, 300);
 
-    return () => clearTimeout(timer);
-  }, [query]);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [query, searchAccess.available]);
 
   // Navigation handlers with sidebar context
   const navigateToPage = useCallback(
