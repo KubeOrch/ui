@@ -49,20 +49,23 @@ export default function RestoreConfirmDialog({
             <AlertTriangle className="h-5 w-5 text-amber-500" />
             Restore Version {version.version}?
           </AlertDialogTitle>
-          <AlertDialogDescription className="space-y-2">
-            <p>
-              This will restore the workflow to the state from{" "}
-              <strong>{formatDate(version.created_at)}</strong>.
-            </p>
-            <p>
-              A new version will be created with the restored content. Your
-              current workflow state will be preserved as the previous version.
-            </p>
-            {version.name && (
-              <p className="text-sm">
-                Version name: <strong>{version.name}</strong>
+          <AlertDialogDescription asChild>
+            <div className="space-y-2">
+              <p>
+                This will restore the workflow to the state from{" "}
+                <strong>{formatDate(version.created_at)}</strong>.
               </p>
-            )}
+              <p>
+                A new version will be created with the restored content. Your
+                current workflow state will be preserved as the previous
+                version.
+              </p>
+              {version.name && (
+                <p className="text-sm">
+                  Version name: <strong>{version.name}</strong>
+                </p>
+              )}
+            </div>
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
