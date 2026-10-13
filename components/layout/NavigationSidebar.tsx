@@ -92,6 +92,11 @@ const navItems = [
     href: "/dashboard/integrations",
     submenu: [
       {
+        title: "OpenCost connections",
+        href: "/dashboard/integrations/connections",
+        icon: Plug,
+      },
+      {
         title: "Registries",
         href: "/dashboard/integrations/registries",
         icon: Container,

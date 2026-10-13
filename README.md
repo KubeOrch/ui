@@ -5,6 +5,16 @@
 
 Visual interface for KubeOrch - Kubernetes made simple through drag-and-drop.
 
+OpenCost connections are managed at **Integrations > OpenCost connections**.
+Owners/admins can create a direct HTTPS or private Agent connection, rename it,
+replace complete credentials, test provider health and confirm removal. Stored
+credentials never populate the form; workspace/user switches clear secret input.
+Unavailable providers remain visible with their actual last-check status.
+Concurrent changes require a refresh, and an identical failed request retains
+its original idempotency key. Private creation uses an existing workspace/environment
+Agent registration with `costs.read` permission. This UI does not install OpenCost
+or claim that observed allocations have reconciled against a live provider.
+
 ## 🎯 Vision
 
 Make Kubernetes accessible to everyone. No YAML, no complexity - just drag components, connect them visually, and deploy with one click.
