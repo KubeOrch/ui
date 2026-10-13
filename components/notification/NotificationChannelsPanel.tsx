@@ -802,7 +802,8 @@ function NotificationManager({ workspaceId }: { workspaceId?: string }) {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Channel?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will permanently delete &quot;{channelToDelete?.name}&quot;.
+              This removes &quot;{channelToDelete?.name}&quot; and erases its saved
+              credentials. Future deliveries will be blocked.
               Alert rules using this channel will no longer send notifications
               to it.
             </AlertDialogDescription>

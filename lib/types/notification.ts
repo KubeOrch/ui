@@ -132,7 +132,7 @@ export const NOTIFICATION_CHANNEL_TYPES: NotificationChannelTypeInfo[] = [
   {
     type: "webhook",
     name: "Generic Webhook",
-    description: "Send raw JSON alerts to any HTTP endpoint",
+    description: "Send JSON alerts to an approved HTTP endpoint",
     fields: [
       {
         key: "url",
