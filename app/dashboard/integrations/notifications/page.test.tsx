@@ -158,6 +158,39 @@ it("refreshes consumed revisions after failed tests without retrying delivery", 
     "w"
   );
 });
+it("closes conflicting edits and reopens with the refreshed revision", async () => {
+  vi.mocked(notificationService.listChannels)
+    .mockResolvedValueOnce([channel])
+    .mockResolvedValue([{ ...channel, revision: 8 }]);
+  vi.mocked(notificationService.updateChannel)
+    .mockRejectedValueOnce({ response: { status: 409 } })
+    .mockResolvedValueOnce({ ...channel, revision: 9 });
+  render(<NotificationChannelsPanel />);
+  await screen.findByText("Workspace alerts");
+  const user = userEvent.setup();
+  await user.click(
+    screen.getByRole("button", { name: "Manage Workspace alerts" })
+  );
+  await user.click(screen.getByRole("menuitem", { name: "Edit" }));
+  fireEvent.click(screen.getByRole("button", { name: "Update" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  );
+  await screen.findByText("Credentials encrypted; revision 8");
+  await user.click(
+    screen.getByRole("button", { name: "Manage Workspace alerts" })
+  );
+  await user.click(screen.getByRole("menuitem", { name: "Edit" }));
+  fireEvent.click(screen.getByRole("button", { name: "Update" }));
+  await waitFor(() =>
+    expect(notificationService.updateChannel).toHaveBeenLastCalledWith(
+      "channel",
+      { name: channel.name, type: "webhook", enabled: true },
+      8,
+      "w"
+    )
+  );
+});
 it("migrates only the original-owner source with replacement credentials and starts disabled", async () => {
   vi.mocked(notificationService.legacyChannels).mockResolvedValue([
     {

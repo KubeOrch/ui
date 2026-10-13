@@ -167,6 +167,19 @@ function NotificationManager({ workspaceId }: { workspaceId?: string }) {
   const [headers, setHeaders] = useState<{ key: string; value: string }[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const closeDialog = () => {
+    setDialogOpen(false);
+    setConfigValues({});
+    setHeaders([]);
+    pendingCreate.current = null;
+    setName("");
+    setEditChannel(null);
+    setSelectedType(null);
+    setDialogStep("type");
+    setReplaceCredentials(false);
+    setMigrating(false);
+  };
+
   const breadcrumbs = [
     { label: "Dashboard", href: "/dashboard" },
     { label: "Integrations", href: "/dashboard/integrations" },
@@ -283,14 +296,19 @@ function NotificationManager({ workspaceId }: { workspaceId?: string }) {
         );
       }
       if (mounted.current) {
-        setDialogOpen(false);
+        closeDialog();
         list.retry();
         toast.success(migrating ? "Channel migrated" : "Channel saved");
       }
-    } catch {
+    } catch (failure) {
       if (mounted.current) {
+        const status = (failure as { response?: { status?: number } })?.response
+          ?.status;
+        if (status === 409) closeDialog();
         toast.error(
-          "Unable to save channel. Refresh if it changed; check credentials, permissions and approved destinations."
+          status === 409
+            ? "Channel changed. Reopen its form using the refreshed revision."
+            : "Unable to save channel. Check credentials, permissions and approved destinations."
         );
         list.retry();
       }
@@ -537,11 +555,8 @@ function NotificationManager({ workspaceId }: { workspaceId?: string }) {
       <Dialog
         open={dialogOpen}
         onOpenChange={open => {
-          setDialogOpen(open);
-          if (!open) {
-            setDialogStep("type");
-            setSelectedType(null);
-          }
+          if (!open) closeDialog();
+          else setDialogOpen(true);
         }}
       >
         <DialogContent className="sm:max-w-lg">
@@ -765,7 +780,7 @@ function NotificationManager({ workspaceId }: { workspaceId?: string }) {
               </div>
 
               <DialogFooter>
-                <Button variant="outline" onClick={() => setDialogOpen(false)}>
+                <Button variant="outline" onClick={closeDialog}>
                   Cancel
                 </Button>
                 <Button onClick={handleSubmit} disabled={isSubmitting}>
