@@ -1,5 +1,12 @@
+export interface ResourceAccessScope {
+  environments: { environmentId: string; namespaces: string[] }[];
+}
 export type MembershipRole =
-  "owner" | "admin" | "operator" | "viewer" | "member";
+  | "owner"
+  | "admin"
+  | "operator"
+  | "viewer"
+  | "member";
 
 export interface PageInfo {
   nextCursor: string | null;
@@ -7,6 +14,7 @@ export interface PageInfo {
 }
 
 export interface Workspace {
+  accessScope?: ResourceAccessScope | null;
   id: string;
   name: string;
   description?: string;

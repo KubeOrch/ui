@@ -16,6 +16,8 @@ const readScopes = [
   "integrations:read",
   "costs:read",
   "agents:read",
+  "clusters:read",
+  "resources:read",
 ];
 const operationalWrites = [
   "applications:write",
@@ -30,6 +32,7 @@ const administrativeScopes = [
   "plans:approve",
   "audit:read",
   "agents:write",
+  "clusters:write",
 ];
 
 describe("API token scope policy", () => {
