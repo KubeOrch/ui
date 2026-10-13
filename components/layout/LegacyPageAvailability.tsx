@@ -24,7 +24,10 @@ export function legacyPageSurface(
     return pathname.split("/")[3] === "alerts" ? "alerts" : "metrics";
   if (section === "integrations") {
     const integration = pathname.split("/")[3];
-    if (!integration || integration === "registries") return "registries";
+    if (!integration || integration === "registries")
+      return workspaceId && pathname === "/dashboard/integrations/registries"
+        ? undefined
+        : "registries";
     if (integration === "notifications")
       return workspaceId && pathname === "/dashboard/integrations/notifications"
         ? undefined

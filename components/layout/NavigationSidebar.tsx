@@ -64,6 +64,11 @@ const navItems = [
     href: "/dashboard/inventory",
   },
   {
+    title: "Builds",
+    icon: Container,
+    href: "/dashboard/build",
+  },
+  {
     title: "Clusters",
     icon: Server,
     href: "/dashboard/clusters",
@@ -193,6 +198,7 @@ export function NavigationSidebar() {
                                       workspace &&
                                       [
                                         "/dashboard/integrations/notifications",
+                                        "/dashboard/integrations/registries",
                                         "/dashboard/integrations/connections",
                                       ].includes(subitem.href)
                                         ? `${subitem.href}?workspaceId=${encodeURIComponent(workspace.id)}`
@@ -214,7 +220,8 @@ export function NavigationSidebar() {
                         <Link
                           href={
                             (item.title === "Applications" ||
-                              item.title === "Cluster inventory") &&
+                              item.title === "Cluster inventory" ||
+                              item.title === "Builds") &&
                             workspace
                               ? `${item.href}?workspaceId=${encodeURIComponent(workspace.id)}`
                               : item.href

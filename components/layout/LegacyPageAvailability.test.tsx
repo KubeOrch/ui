@@ -107,6 +107,7 @@ describe("hosted page availability", () => {
       ["/dashboard/applications/id", null],
       ["/dashboard/integrations/opencost", null],
       ["/dashboard/integrations/notifications", "workspace"],
+      ["/dashboard/integrations/registries", "workspace"],
       ["/dashboard/integrations/plugins", null],
     ]) {
       route.pathname = pathname!;
