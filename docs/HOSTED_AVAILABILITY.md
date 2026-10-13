@@ -1,8 +1,9 @@
 # Runtime feature availability
 
 The authenticated dashboard reads Core's no-store `/runtime-capabilities` contract.
-The response is scoped to the current session in memory and cleared immediately
-when the user/token changes; stale requests cannot restore the old state. Execution
+The response is scoped to the authenticated account in memory and cleared on
+logout or account changes; stale requests cannot restore the old state. Routine
+same-account JWT refresh keeps verified capabilities and unsaved page state. Execution
 actions are disabled until availability is verified, and read failures show a Retry
 control. No deployment mode is inferred from a hostname or build-time UI flag.
 

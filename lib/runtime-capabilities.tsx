@@ -34,12 +34,26 @@ export function RuntimeCapabilitiesProvider({
 }: {
   children: React.ReactNode;
 }) {
-  const token = useAuthStore(state => state.token);
-  const userId = useAuthStore(state => state.user?.id);
-  const result = useScopedRead(
-    token && userId ? `${userId}:${token}` : null,
-    readRuntimeCapabilities
+  const accountId = useAuthStore(state =>
+    state.isAuthenticated && state.token ? state.user?.id || null : null
   );
+  // A routine JWT refresh preserves the authenticated account and page state.
+  // A real logout/account change remounts this scope, discarding old responses.
+  return (
+    <AccountCapabilities key={accountId || "signed-out"} accountId={accountId}>
+      {children}
+    </AccountCapabilities>
+  );
+}
+
+function AccountCapabilities({
+  accountId,
+  children,
+}: {
+  accountId: string | null;
+  children: React.ReactNode;
+}) {
+  const result = useScopedRead(accountId, readRuntimeCapabilities);
   return (
     <RuntimeCapabilitiesContext.Provider
       value={{ data: result.data, error: result.error }}

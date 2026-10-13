@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   act,
   fireEvent,
@@ -8,14 +8,31 @@ import {
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import api from "@/lib/api";
+import { LegacyPageAvailability } from "@/components/layout/LegacyPageAvailability";
 import {
   RuntimeCapabilitiesProvider,
   useLegacySurfaceAvailability,
 } from "./runtime-capabilities";
 
 const auth = vi.hoisted(() => ({
+  isAuthenticated: true,
   token: "session-a" as string | null,
   user: { id: "user-a" } as { id: string } | null,
+}));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/dashboard/workflow/editor",
+  useSearchParams: () => new URLSearchParams(),
+}));
+vi.mock("@/components/layout/AppLayout", () => ({
+  AppLayout: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}));
+vi.mock("@/components/layout/PageContainer", () => ({
+  PageContainer: ({ children }: { children: React.ReactNode }) => (
+    <>{children}</>
+  ),
+}));
+vi.mock("@/components/clusters/AgentInstallationPanel", () => ({
+  AgentInstallationPanel: () => null,
 }));
 vi.mock("@/lib/api", () => ({ default: { get: vi.fn() } }));
 vi.mock("@/stores/AuthStore", () => ({
@@ -37,11 +54,71 @@ function Actions() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  auth.isAuthenticated = true;
   auth.token = "session-a";
   auth.user = { id: "user-a" };
 });
 
 describe("deployment availability", () => {
+  it("preserves Community child state during JWT refresh and discards it on real logout/account changes", async () => {
+    function Editor() {
+      const [value, setValue] = useState("");
+      return (
+        <input
+          aria-label="Unsaved workflow"
+          value={value}
+          onChange={event => setValue(event.target.value)}
+        />
+      );
+    }
+    vi.mocked(api.get).mockResolvedValueOnce({
+      data: { deploymentMode: "community", unavailableLegacySurfaces: [] },
+    });
+    let finish!: (response: unknown) => void;
+    vi.mocked(api.get).mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finish = resolve;
+        })
+    );
+    const content = () => (
+      <RuntimeCapabilitiesProvider>
+        <LegacyPageAvailability>
+          <Editor />
+        </LegacyPageAvailability>
+      </RuntimeCapabilitiesProvider>
+    );
+    const view = render(content());
+    const original = await screen.findByRole("textbox", {
+      name: "Unsaved workflow",
+    });
+    fireEvent.change(original, { target: { value: "unsaved state" } });
+    auth.token = "routine-refreshed-token";
+    view.rerender(content());
+    expect(screen.getByRole("textbox", { name: "Unsaved workflow" })).toBe(
+      original
+    );
+    expect(original).toHaveValue("unsaved state");
+    expect(api.get).toHaveBeenCalledOnce();
+    // Even retained store fields cannot keep a logged-out account authorized.
+    auth.isAuthenticated = false;
+    view.rerender(content());
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    auth.isAuthenticated = true;
+    auth.user = { id: "user-b" };
+    auth.token = "session-b";
+    view.rerender(content());
+    expect(screen.queryByRole("textbox")).not.toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledTimes(2);
+    await act(async () =>
+      finish({
+        data: { deploymentMode: "community", unavailableLegacySurfaces: [] },
+      })
+    );
+    expect(
+      screen.getByRole("textbox", { name: "Unsaved workflow" })
+    ).toHaveValue("");
+  });
   it("keeps execution disabled until verified and enables Community behavior", async () => {
     let finish!: (value: unknown) => void;
     vi.mocked(api.get).mockImplementation(
