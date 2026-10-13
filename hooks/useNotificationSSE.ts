@@ -68,7 +68,11 @@ export function useNotificationSSE(enabled: boolean = true) {
         },
       });
 
-      if (controller.signal.aborted || !allowedRef.current) {
+      if (
+        controller.signal.aborted ||
+        !allowedRef.current ||
+        controllerRef.current !== controller
+      ) {
         await response.body?.cancel();
         return;
       }
@@ -89,7 +93,9 @@ export function useNotificationSSE(enabled: boolean = true) {
 
       streamRef.current = {
         close: () => {
-          reader.cancel();
+          // Aborting fetch errors its body. Cancelling that errored reader also
+          // rejects, so teardown must settle this separate promise explicitly.
+          void reader.cancel().catch(() => {});
         },
       };
 
@@ -127,12 +133,15 @@ export function useNotificationSSE(enabled: boolean = true) {
           }
         } catch {
           // stream ended or errored
+        } finally {
+          reader.releaseLock();
         }
 
         // Auto-reconnect
-        streamRef.current = null;
+        if (controllerRef.current === controller) streamRef.current = null;
         if (
           !controller.signal.aborted &&
+          controllerRef.current === controller &&
           allowedRef.current &&
           isAuthenticated &&
           token
@@ -143,13 +152,14 @@ export function useNotificationSSE(enabled: boolean = true) {
         }
       };
 
-      processStream();
+      await processStream();
     } catch {
-      isConnectingRef.current = false;
+      if (controllerRef.current === controller) isConnectingRef.current = false;
 
       // Auto-reconnect on connection failure
       if (
         !controller.signal.aborted &&
+        controllerRef.current === controller &&
         allowedRef.current &&
         isAuthenticated &&
         token
