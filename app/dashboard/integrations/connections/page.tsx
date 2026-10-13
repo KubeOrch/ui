@@ -1,9 +1,12 @@
 import { IntegrationConnectionsPanel } from "@/components/integrations/IntegrationConnectionsPanel";
+import { AppLayout } from "@/components/layout/AppLayout";
+import { PageContainer } from "@/components/layout/PageContainer";
 export default function ConnectionsPage() {
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Integration connections</h1>
-      <IntegrationConnectionsPanel />
-    </div>
+    <AppLayout>
+      <PageContainer title="Integration connections">
+        <IntegrationConnectionsPanel />
+      </PageContainer>
+    </AppLayout>
   );
 }
