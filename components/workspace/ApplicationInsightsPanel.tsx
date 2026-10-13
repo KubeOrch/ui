@@ -60,7 +60,7 @@ export function ApplicationInsightsPanel({
   ]);
   const result = useScopedRead(
     selection
-      ? `${scope}:${application.id}:${application.updatedAt}:${selection.mode}:${selection.componentId || "application"}`
+      ? `${scope}:${application.id}:${application.updatedAt}:${selection.mode}:${JSON.stringify(selection.componentId === undefined ? ["application"] : ["component", selection.componentId])}`
       : null,
     read
   );

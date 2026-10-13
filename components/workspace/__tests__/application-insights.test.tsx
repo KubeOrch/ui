@@ -175,4 +175,42 @@ describe("read-only evidence actions", () => {
       "component-a"
     );
   });
+  it("distinguishes application scope from a component literally named application", async () => {
+    const view = render(
+      <ApplicationInsightsPanel
+        application={application}
+        scope="user:a"
+        selection={{ mode: "diagnose" }}
+        select={vi.fn()}
+      />
+    );
+    await screen.findByText(
+      "No authorized observations. Health cannot be assessed."
+    );
+    vi.mocked(getApplicationInsights).mockImplementationOnce(
+      () => new Promise(() => {})
+    );
+    view.rerender(
+      <ApplicationInsightsPanel
+        application={application}
+        scope="user:a"
+        selection={{ mode: "diagnose", componentId: "application" }}
+        select={vi.fn()}
+      />
+    );
+    expect(
+      screen.queryByText(
+        "No authorized observations. Health cannot be assessed."
+      )
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByText("Reading authorized evidence...")
+    ).toBeInTheDocument();
+    expect(getApplicationInsights).toHaveBeenLastCalledWith(
+      "a",
+      "app",
+      "diagnose",
+      "application"
+    );
+  });
 });
