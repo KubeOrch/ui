@@ -42,19 +42,29 @@ export const useNotificationChannelStore = create<NotificationChannelStore>()(
     },
 
     updateChannel: async (id, data) => {
-      await notificationService.updateChannel(id, data);
+      const channel = get().channels.find(item => item.id === id);
+      if (!channel) throw new Error("Refresh channels before changing one.");
+      await notificationService.updateChannel(id, data, channel.revision);
       get().fetchChannels();
       toast.success("Channel updated");
     },
 
     deleteChannel: async id => {
-      await notificationService.deleteChannel(id);
+      const channel = get().channels.find(item => item.id === id);
+      if (!channel) throw new Error("Refresh channels before changing one.");
+      await notificationService.deleteChannel(id, channel.revision);
       set({ channels: get().channels.filter(c => c.id !== id) });
       toast.success("Channel deleted");
     },
 
     testChannel: async id => {
-      await notificationService.testChannel(id);
+      const channel = get().channels.find(item => item.id === id);
+      if (!channel) throw new Error("Refresh channels before testing one.");
+      try {
+        await notificationService.testChannel(id, channel.revision);
+      } finally {
+        await get().fetchChannels();
+      }
       toast.success("Test notification sent");
     },
   })
