@@ -145,9 +145,11 @@ function CostSummary({ response }: { response: ApplicationCostResponse }) {
 export function ApplicationDeliveryView({
   application,
   scope,
+  costAccess = true,
 }: {
   application: Application;
   scope: string;
+  costAccess?: boolean;
 }) {
   const active = useRef(true);
   useEffect(() => {
@@ -184,7 +186,7 @@ export function ApplicationDeliveryView({
     [application.workspaceId]
   );
   const integrations = useScopedRead(
-    `${scope}:${application.workspaceId}:cost-integrations`,
+    costAccess ? `${scope}:${application.workspaceId}:cost-integrations` : null,
     readIntegrations
   );
   const available = useMemo(
@@ -287,7 +289,12 @@ export function ApplicationDeliveryView({
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {integrations.loading ? (
+          {!costAccess ? (
+            <p className="text-sm">
+              Observed costs are unavailable under the current environment and
+              namespace grants.
+            </p>
+          ) : integrations.loading ? (
             <ReadState message="Loading OpenCost integrations..." />
           ) : integrations.error ? (
             <ReadState
@@ -378,11 +385,13 @@ export function ApplicationDeliveryView({
               setInsightSelection({ componentId, mode })
             }
             state={
-              costs.loading
-                ? "loading"
-                : costs.error
-                  ? "unavailable"
-                  : "unknown"
+              !costAccess
+                ? "unavailable"
+                : costs.loading
+                  ? "loading"
+                  : costs.error
+                    ? "unavailable"
+                    : "unknown"
             }
           />
         </CardContent>

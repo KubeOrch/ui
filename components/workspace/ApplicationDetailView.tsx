@@ -107,6 +107,7 @@ export function ApplicationDetailView() {
             key={`${scope}:${application.data.id}:${application.data.environmentId}:${application.data.updatedAt}`}
             scope={scope!}
             application={application.data}
+            costAccess={!workspace!.accessScope}
           />
           <Card>
             <CardHeader>

@@ -168,6 +168,46 @@ beforeEach(() => {
   vi.mocked(delivery.getApplicationCosts).mockResolvedValue(response());
 });
 describe("managed application export and observed costs", () => {
+  it("keeps diagnostic actions available without requesting denied cost integrations", () => {
+    render(
+      <ApplicationDeliveryView
+        application={app()}
+        scope="user:workspace"
+        costAccess={false}
+      />
+    );
+    expect(
+      screen.getByText(
+        "Observed costs are unavailable under the current environment and namespace grants."
+      )
+    ).toBeInTheDocument();
+    expect(delivery.listCostIntegrations).not.toHaveBeenCalled();
+    expect(delivery.getApplicationCosts).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", { name: "Diagnose application" })
+    ).toBeEnabled();
+  });
+  it("immediately hides loaded costs when grants become restricted", async () => {
+    const view = render(
+      <ApplicationDeliveryView application={app()} scope="user:workspace" />
+    );
+    await screen.findByText("Observed total: USD 20.00");
+    vi.mocked(delivery.listCostIntegrations).mockClear();
+    vi.mocked(delivery.getApplicationCosts).mockClear();
+    view.rerender(
+      <ApplicationDeliveryView
+        application={app()}
+        scope="user:workspace"
+        costAccess={false}
+      />
+    );
+    expect(
+      screen.queryByText("Observed total: USD 20.00")
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("USD 20.00")).not.toBeInTheDocument();
+    expect(delivery.listCostIntegrations).not.toHaveBeenCalled();
+    expect(delivery.getApplicationCosts).not.toHaveBeenCalled();
+  });
   it("shows summary, source window, efficiency and delta plus zero and unknown node costs", async () => {
     mount();
     await screen.findByText("Observed total: USD 20.00");

@@ -18,6 +18,15 @@ export interface InsightSelection {
   mode: "explain" | "diagnose";
   componentId?: string;
 }
+const evidenceLimits: Record<string, string> = {
+  observation_unavailable: "Observation is unavailable.",
+  no_authorized_observation_source:
+    "No Observe source is available for this selection.",
+  no_canonical_observations: "No observed resources map to this application.",
+  stale_observation:
+    "Observations are stale and do not establish current state.",
+  component_summary_unavailable: "Some saved components cannot be summarized.",
+};
 export function ApplicationInsightsPanel({
   application,
   scope,
@@ -107,12 +116,17 @@ export function ApplicationInsightsPanel({
                 {result.data.context.availability}
               </Badge>
               <p className="text-sm">
-                Engine: {result.data.engine} · Rules {result.data.rulesVersion}{" "}
-                · Generated {result.data.context.generatedAt}
+                Evidence collected: {result.data.context.generatedAt}
               </p>
               {result.data.context.reasons.length > 0 && (
                 <p className="text-sm">
-                  Evidence limits: {result.data.context.reasons.join(", ")}
+                  {result.data.context.reasons
+                    .map(
+                      reason =>
+                        evidenceLimits[reason] ||
+                        "Some evidence is unavailable."
+                    )
+                    .join(" ")}
                 </p>
               )}
               {!result.data.findings.length && (
