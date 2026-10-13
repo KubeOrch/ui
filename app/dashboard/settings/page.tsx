@@ -19,6 +19,7 @@ import api from "@/lib/api";
 import { InlineLoader } from "@/components/ui/loader";
 import { getInviteLink } from "@/lib/constants";
 
+import { MemberAccessPanel } from "@/components/settings/MemberAccessPanel";
 import { ApiTokensPanel } from "@/components/settings/ApiTokensPanel";
 
 import { Switch } from "@/components/ui/switch";
@@ -100,6 +101,7 @@ export default function SettingsPage() {
       >
         <div className="space-y-6">
           <ApiTokensPanel />
+          <MemberAccessPanel />
           <div className="grid gap-6 lg:grid-cols-2">
             <Card>
               <CardHeader>

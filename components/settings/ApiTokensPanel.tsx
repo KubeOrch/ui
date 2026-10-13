@@ -31,6 +31,7 @@ function TokenSettings({ userId }: { userId: string }) {
   const [scopes, setScopes] = useState<string[]>(["applications:read"]);
   const [expiresAt, setExpiresAt] = useState("");
   const [environmentIds, setEnvironmentIds] = useState("");
+  const [namespaces, setNamespaces] = useState("");
   const [secret, setSecret] = useState<TokenSecret | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -123,6 +124,41 @@ function TokenSettings({ userId }: { userId: string }) {
       if (current === generation.current) setBusy(false);
     }
   }
+  async function refreshAccess() {
+    const current = ++generation.current;
+    setLoading(true);
+    setSecret(null);
+    setItems([]);
+    setWorkspaces([]);
+    setScopes(["applications:read"]);
+    setError("");
+    try {
+      const all: WorkspaceOption[] = [];
+      let cursor: string | undefined;
+      do {
+        const page = await tokenApi.workspaces(cursor);
+        all.push(...page.items);
+        cursor = page.pageInfo.nextCursor ?? undefined;
+      } while (cursor);
+      if (current !== generation.current) return;
+      setWorkspaces(all);
+      const next = all.some(item => item.id === workspaceId)
+        ? workspaceId
+        : (all[0]?.id ?? "");
+      setWorkspaceId(next);
+      if (next) {
+        const items = await load(next);
+        if (current === generation.current) setItems(items);
+      }
+    } catch {
+      if (current === generation.current) {
+        setWorkspaceId("");
+        setError("Unable to refresh current workspace access.");
+      }
+    } finally {
+      if (current === generation.current) setLoading(false);
+    }
+  }
   return (
     <Card>
       <CardHeader>
@@ -156,6 +192,13 @@ function TokenSettings({ userId }: { userId: string }) {
             ))}
           </select>
         </label>
+        <Button
+          variant="outline"
+          disabled={loading || busy}
+          onClick={() => void refreshAccess()}
+        >
+          Refresh token access
+        </Button>
         {loading && <p role="status">Loading tokens...</p>}
         {!loading && workspaces.length === 0 && !error && (
           <p>Create a workspace to manage API tokens.</p>
@@ -205,6 +248,13 @@ function TokenSettings({ userId }: { userId: string }) {
                     allowedScopes.includes(s as (typeof TOKEN_SCOPES)[number])
                   ),
                   expiresAt: new Date(expiresAt).toISOString(),
+                  ...(namespaces.trim()
+                    ? {
+                        namespaces: namespaces
+                          .split(",")
+                          .map(name => name.trim()),
+                      }
+                    : {}),
                   environmentIds: environmentIds
                     .split(",")
                     .map(s => s.trim())
@@ -245,9 +295,19 @@ function TokenSettings({ userId }: { userId: string }) {
               />
             </label>
             <p className="text-sm text-muted-foreground">
-              Environment restrictions currently allow only direct environment
-              reads and updates. Other operations are denied.
+              Tokens always intersect the current membership grants.
+              Unattributed operations and namespace-wide cost aggregates are
+              unavailable when restricted.
             </p>
+            <label className="block" htmlFor="api-token-namespaces">
+              Namespaces (optional, comma separated)
+              <Input
+                id="api-token-namespaces"
+                value={namespaces}
+                disabled={busy}
+                onChange={event => setNamespaces(event.target.value)}
+              />
+            </label>
             <fieldset disabled={busy}>
               <legend>Scopes</legend>
               <div className="grid gap-2 sm:grid-cols-2">
@@ -296,6 +356,17 @@ function TokenSettings({ userId }: { userId: string }) {
                       : "Active"}
                 </p>
                 <p className="text-sm">{token.scopes.join(", ")}</p>
+                <p className="text-sm">
+                  Token environments:{" "}
+                  {token.environmentIds?.length
+                    ? token.environmentIds.join(", ")
+                    : "Current membership"}
+                  ; token namespaces:{" "}
+                  {token.namespaces?.length
+                    ? token.namespaces.join(", ")
+                    : "Current membership"}
+                  .
+                </p>
                 <p className="text-sm text-muted-foreground">
                   Expires {new Date(token.expiresAt).toLocaleString()} ? Last
                   used{" "}

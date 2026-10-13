@@ -1,5 +1,7 @@
 import api from "@/lib/api";
+import type { ResourceAccessScope } from "@/lib/types/platform";
 export interface WorkspaceOption {
+  accessScope?: ResourceAccessScope | null;
   id: string;
   name: string;
   role: "owner" | "admin" | "operator" | "viewer" | "member";
@@ -15,6 +17,7 @@ export interface ApiToken {
   name: string;
   scopes: string[];
   environmentIds: string[];
+  namespaces?: string[] | null;
   rotationCount: number;
   expiresAt: string;
   createdAt: string;
@@ -27,6 +30,7 @@ export interface TokenInput {
   scopes: string[];
   expiresAt: string;
   environmentIds?: string[];
+  namespaces?: string[];
 }
 export interface TokenSecret {
   token: ApiToken;
@@ -56,6 +60,9 @@ export const TOKEN_SCOPES = [
   "agents:read",
   "agents:write",
   "audit:read",
+  "clusters:read",
+  "clusters:write",
+  "resources:read",
 ] as const;
 export type WorkspaceRole = WorkspaceOption["role"];
 
@@ -80,6 +87,7 @@ export function allowedTokenScopesForRole(
         "plans:approve",
         "audit:read",
         "agents:write",
+        "clusters:write",
       ];
       return TOKEN_SCOPES.filter(
         scope =>

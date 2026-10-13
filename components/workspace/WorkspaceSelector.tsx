@@ -51,6 +51,8 @@ export function WorkspaceSelector() {
       {workspace && (
         <p className="text-xs text-muted-foreground">
           Membership: {workspace.role}
+          {workspace.accessScope &&
+            `; ${workspace.accessScope.environments.length} environment grants`}
         </p>
       )}
       {error ? (

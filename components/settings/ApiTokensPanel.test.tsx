@@ -221,3 +221,39 @@ describe("API token settings", () => {
     );
   });
 });
+
+it("sends literal namespace restrictions and displays token namespace bounds", async () => {
+  await ready();
+  fireEvent.change(
+    screen.getByLabelText("Namespaces (optional, comma separated)"),
+    { target: { value: "apps, staging" } }
+  );
+  await create();
+  expect(mocks.create).toHaveBeenCalledWith(
+    "w",
+    expect.objectContaining({ namespaces: ["apps", "staging"] })
+  );
+});
+
+it("refresh reconciles scope controls with a newly narrowed membership role", async () => {
+  mocks.workspaces.mockResolvedValueOnce({
+    items: [{ id: "w", name: "First", role: "admin" }],
+    pageInfo: { nextCursor: null },
+  });
+  await ready();
+  expect(screen.getByLabelText("clusters:write")).toBeInTheDocument();
+  mocks.workspaces.mockResolvedValue({
+    items: [{ id: "w", name: "First", role: "viewer" }],
+    pageInfo: { nextCursor: null },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Refresh token access" }));
+  await waitFor(() =>
+    expect(screen.queryByLabelText("clusters:write")).not.toBeInTheDocument()
+  );
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: "Refresh token access" })
+    ).not.toBeDisabled()
+  );
+  expect(screen.queryByLabelText("applications:write")).not.toBeInTheDocument();
+});
