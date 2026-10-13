@@ -106,6 +106,7 @@ describe("hosted page availability", () => {
       ["/dashboard/workflow/id", "workspace"],
       ["/dashboard/applications/id", null],
       ["/dashboard/integrations/opencost", null],
+      ["/dashboard/integrations/notifications", "workspace"],
       ["/dashboard/integrations/plugins", null],
     ]) {
       route.pathname = pathname!;
@@ -119,6 +120,20 @@ describe("hosted page availability", () => {
       expect(screen.getByText("Scoped page")).toBeInTheDocument();
       view.unmount();
     }
+  });
+
+  it("keeps other notification paths closed even with a workspace query", () => {
+    route.pathname = "/dashboard/integrations/notifications/other";
+    route.workspaceId = "workspace";
+    route.available = false;
+    render(
+      <LegacyPageAvailability>
+        <div>Unscoped notification editor</div>
+      </LegacyPageAvailability>
+    );
+    expect(
+      screen.queryByText("Unscoped notification editor")
+    ).not.toBeInTheDocument();
   });
 
   it("keeps verified Community legacy pages available", () => {

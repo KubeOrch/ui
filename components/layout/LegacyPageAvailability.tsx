@@ -25,7 +25,10 @@ export function legacyPageSurface(
   if (section === "integrations") {
     const integration = pathname.split("/")[3];
     if (!integration || integration === "registries") return "registries";
-    if (integration === "notifications") return "notifications";
+    if (integration === "notifications")
+      return workspaceId && pathname === "/dashboard/integrations/notifications"
+        ? undefined
+        : "notifications";
   }
   return undefined;
 }

@@ -184,7 +184,15 @@ export function NavigationSidebar() {
                               <SidebarMenuSubItem key={subitem.title}>
                                 <SidebarMenuSubButton asChild>
                                   <Link
-                                    href={subitem.href}
+                                    href={
+                                      workspace &&
+                                      [
+                                        "/dashboard/integrations/notifications",
+                                        "/dashboard/integrations/connections",
+                                      ].includes(subitem.href)
+                                        ? `${subitem.href}?workspaceId=${encodeURIComponent(workspace.id)}`
+                                        : subitem.href
+                                    }
                                     className="flex items-center gap-2"
                                   >
                                     <subitem.icon className="h-3 w-3" />
