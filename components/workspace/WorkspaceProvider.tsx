@@ -105,6 +105,9 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     query.delete("environmentId");
     query.delete("cursor");
     query.delete("environmentCursor");
+    query.delete("clusterId");
+    query.delete("resourceId");
+    query.delete("applicationId");
     // Details belong to one tenant: a switch returns to that tenant's list.
     const route = pathname.startsWith("/dashboard/applications/")
       ? "/dashboard/applications"

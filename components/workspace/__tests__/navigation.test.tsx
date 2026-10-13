@@ -149,8 +149,11 @@ describe("workspace application journey", () => {
     expect(await screen.findByText("Checkout")).toBeInTheDocument();
     expect(screen.getByText(/checkout:v1/)).toBeInTheDocument();
     expect(
-      screen.getByText(/Live cluster resources are not mapped/)
-    ).toBeInTheDocument();
+      screen.getByRole("link", { name: "View observed application resources" })
+    ).toHaveAttribute(
+      "href",
+      "/dashboard/inventory?workspaceId=a&environmentId=env1&applicationId=app1"
+    );
     expect(platform.getApplication).toHaveBeenCalledWith("a", "app1");
   });
   it("shows no-workspace state instead of application data", async () => {

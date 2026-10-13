@@ -59,6 +59,11 @@ const navItems = [
     href: "/dashboard/applications",
   },
   {
+    title: "Cluster inventory",
+    icon: Server,
+    href: "/dashboard/inventory",
+  },
+  {
     title: "Clusters",
     icon: Server,
     href: "/dashboard/clusters",
@@ -200,8 +205,10 @@ export function NavigationSidebar() {
                       <SidebarMenuButton asChild>
                         <Link
                           href={
-                            item.title === "Applications" && workspace
-                              ? `/dashboard/applications?workspaceId=${encodeURIComponent(workspace.id)}`
+                            (item.title === "Applications" ||
+                              item.title === "Cluster inventory") &&
+                            workspace
+                              ? `${item.href}?workspaceId=${encodeURIComponent(workspace.id)}`
                               : item.href
                           }
                           className="flex items-center gap-2"

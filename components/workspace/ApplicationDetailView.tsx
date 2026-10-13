@@ -112,8 +112,8 @@ export function ApplicationDetailView() {
             <CardHeader>
               <CardTitle>Desired state</CardTitle>
               <CardDescription>
-                Saved configuration. Live cluster resources are not mapped to
-                this view yet.
+                Saved configuration. Observe inventory maps resources carrying
+                canonical application ownership labels.
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -122,6 +122,12 @@ export function ApplicationDetailView() {
               </pre>
             </CardContent>
           </Card>
+          <Link
+            className="text-sm text-primary underline"
+            href={`/dashboard/inventory?workspaceId=${encodeURIComponent(workspace!.id)}&environmentId=${encodeURIComponent(application.data.environmentId)}&applicationId=${encodeURIComponent(application.data.id)}`}
+          >
+            View observed application resources
+          </Link>
           <Link
             className="text-sm text-primary underline"
             href={`/dashboard/applications?workspaceId=${encodeURIComponent(workspace!.id)}&environmentId=${encodeURIComponent(application.data.environmentId)}`}
