@@ -9,6 +9,9 @@ control. No deployment mode is inferred from a hostname or build-time UI flag.
 Hosted direct navigation to legacy dashboard, clusters, resources, builds,
 unscoped workflow, registry/notification integrations, monitoring and notifications
 renders an explicit unavailable page instead of mounting data/stream effects.
+The existing `/dashboard/clusters/new` navigation still presents the workspace
+Observe Agent installer, with owner/admin management checks, inside this boundary;
+the legacy direct cluster credential form stays unmounted.
 Workspace workflow URLs with an explicit `workspaceId`, applications, scoped cost
 integration views and plugin catalog retain their normal navigation and their own
 server authorization. This boundary depends on the workspace workflow contract in

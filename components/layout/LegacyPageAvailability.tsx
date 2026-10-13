@@ -6,6 +6,7 @@ import { useLegacySurfaceAvailability } from "@/lib/runtime-capabilities";
 import { AppLayout } from "./AppLayout";
 import { PageContainer } from "./PageContainer";
 import { Button } from "@/components/ui/button";
+import { AgentInstallationPanel } from "@/components/clusters/AgentInstallationPanel";
 
 export function legacyPageSurface(
   pathname: string,
@@ -47,6 +48,7 @@ export function LegacyPageAvailability({
         title="Feature availability"
         description={availability.message}
       >
+        {pathname === "/dashboard/clusters/new" && <AgentInstallationPanel />}
         <div role="status" className="space-y-4 py-6 text-sm">
           <p>
             Workspace applications and Observe integrations are available from

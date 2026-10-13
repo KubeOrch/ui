@@ -24,6 +24,9 @@ vi.mock("@/lib/runtime-capabilities", () => ({
 vi.mock("./AppLayout", () => ({
   AppLayout: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
+vi.mock("@/components/clusters/AgentInstallationPanel", () => ({
+  AgentInstallationPanel: () => <div>Install Observe Agent</div>,
+}));
 vi.mock("./PageContainer", () => ({
   PageContainer: ({
     children,
@@ -40,6 +43,26 @@ vi.mock("./PageContainer", () => ({
 }));
 
 describe("hosted page availability", () => {
+  it("keeps the workspace Observe installer available while excluding the direct cluster form", () => {
+    route.pathname = "/dashboard/clusters/new";
+    route.workspaceId = null;
+    route.available = false;
+    const mounted = vi.fn();
+    function LegacyClusterForm() {
+      useEffect(mounted, []);
+      return <div>Direct cluster credentials</div>;
+    }
+    render(
+      <LegacyPageAvailability>
+        <LegacyClusterForm />
+      </LegacyPageAvailability>
+    );
+    expect(screen.getByText("Install Observe Agent")).toBeInTheDocument();
+    expect(
+      screen.queryByText("Direct cluster credentials")
+    ).not.toBeInTheDocument();
+    expect(mounted).not.toHaveBeenCalled();
+  });
   it("does not mount legacy direct URL pages or their data/stream effects", () => {
     const mounted = vi.fn();
     function LegacyDataPage() {
