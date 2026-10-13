@@ -103,6 +103,12 @@ export function useNotificationSSE(enabled: boolean = true) {
         try {
           while (true) {
             const { done, value } = await reader.read();
+            if (
+              controller.signal.aborted ||
+              !allowedRef.current ||
+              controllerRef.current !== controller
+            )
+              break;
             if (done) break;
 
             buffer += decoder.decode(value, { stream: true });
@@ -123,6 +129,12 @@ export function useNotificationSSE(enabled: boolean = true) {
                 if (eventType === "new_notification") {
                   try {
                     const notification: Notification = JSON.parse(data);
+                    if (
+                      controller.signal.aborted ||
+                      !allowedRef.current ||
+                      controllerRef.current !== controller
+                    )
+                      break;
                     addRealtimeNotification(notification);
                   } catch {
                     // ignore parse errors
