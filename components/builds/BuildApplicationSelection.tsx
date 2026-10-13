@@ -18,6 +18,7 @@ export function useBuildApplication() {
   const params = useSearchParams();
   const router = useRouter();
   const workspace = context?.workspace;
+  const workspaceId = workspace?.id;
   const applicationId = params.get("applicationId") || "";
   const scope =
     context?.userId && workspace && !context.error && !context.loading
@@ -26,19 +27,19 @@ export function useBuildApplication() {
   const cursor = params.get("applicationCursor") || "";
   const readOptions = useCallback(
     () =>
-      listApplications(workspace!.id, {
+      listApplications(workspaceId!, {
         limit: 25,
         ...(cursor ? { cursor } : {}),
       }),
-    [workspace?.id, cursor]
+    [workspaceId, cursor]
   );
   const applications = useScopedRead(
     scope ? `${scope}:build-applications:${cursor}` : null,
     readOptions
   );
   const readApplication = useCallback(
-    () => getApplication(workspace!.id, applicationId),
-    [workspace?.id, applicationId]
+    () => getApplication(workspaceId!, applicationId),
+    [workspaceId, applicationId]
   );
   const application = useScopedRead(
     scope && applicationId

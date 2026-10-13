@@ -34,6 +34,7 @@ import { buildComponents, canManageBuilds } from "./BuildApplicationSelection";
 export function WorkspaceBuildForm() {
   const context = useWorkspace();
   const workspace = context?.workspace;
+  const workspaceId = workspace?.id;
   const availability = useLegacySurfaceAvailability("builds");
   const params = useSearchParams();
   const applicationId = params.get("applicationId") || "";
@@ -42,8 +43,8 @@ export function WorkspaceBuildForm() {
       ? `${context.userId}:${workspace.id}`
       : null;
   const read = useCallback(
-    () => getApplication(workspace!.id, applicationId),
-    [workspace?.id, applicationId]
+    () => getApplication(workspaceId!, applicationId),
+    [workspaceId, applicationId]
   );
   const application = useScopedRead(
     scope && applicationId && availability.available
