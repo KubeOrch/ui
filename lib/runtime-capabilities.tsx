@@ -1,0 +1,88 @@
+"use client";
+
+import { createContext, useContext } from "react";
+import api from "@/lib/api";
+import { useAuthStore } from "@/stores/AuthStore";
+import { useScopedRead } from "@/lib/hooks/useScopedRead";
+import { Button } from "@/components/ui/button";
+
+export interface RuntimeCapabilities {
+  deploymentMode: "community" | "hosted";
+  unavailableLegacySurfaces: string[];
+}
+
+const RuntimeCapabilitiesContext = createContext<{
+  data?: RuntimeCapabilities;
+  error?: string;
+}>({});
+
+async function readRuntimeCapabilities(): Promise<RuntimeCapabilities> {
+  const { data } = await api.get<RuntimeCapabilities>("/runtime-capabilities");
+  if (
+    !data ||
+    !["community", "hosted"].includes(data.deploymentMode) ||
+    !Array.isArray(data.unavailableLegacySurfaces) ||
+    !data.unavailableLegacySurfaces.every(value => typeof value === "string")
+  ) {
+    throw new Error("Runtime availability could not be verified.");
+  }
+  return data;
+}
+
+export function RuntimeCapabilitiesProvider({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  const token = useAuthStore(state => state.token);
+  const userId = useAuthStore(state => state.user?.id);
+  const result = useScopedRead(
+    token && userId ? `${userId}:${token}` : null,
+    readRuntimeCapabilities
+  );
+  return (
+    <RuntimeCapabilitiesContext.Provider
+      value={{ data: result.data, error: result.error }}
+    >
+      {result.error && (
+        <div role="alert" className="border-b px-6 py-3 text-sm">
+          Runtime availability could not be verified. Execution actions are
+          disabled.
+          <Button
+            variant="outline"
+            size="sm"
+            className="ml-3"
+            onClick={result.retry}
+          >
+            Retry
+          </Button>
+        </div>
+      )}
+      {result.data?.deploymentMode === "hosted" && (
+        <div
+          role="status"
+          className="border-b px-6 py-3 text-sm text-muted-foreground"
+        >
+          Hosted mode: source builds, direct cluster access, and terminals are
+          unavailable. Use workspace applications and Observe integrations.
+        </div>
+      )}
+      {children}
+    </RuntimeCapabilitiesContext.Provider>
+  );
+}
+
+export function useLegacySurfaceAvailability(surface: string) {
+  const { data, error } = useContext(RuntimeCapabilitiesContext);
+  const available = Boolean(
+    data && !data.unavailableLegacySurfaces.includes(surface)
+  );
+  const message = available
+    ? undefined
+    : data
+      ? "This feature is unavailable in hosted mode. Use workspace applications and Observe integrations."
+      : error
+        ? "Runtime availability could not be verified. Retry from the message above."
+        : "Checking runtime availability...";
+  return { available, message };
+}

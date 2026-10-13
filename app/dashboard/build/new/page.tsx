@@ -36,8 +36,11 @@ import { useRegistryStore } from "@/stores/RegistryStore";
 import { startBuild, StartBuildRequest } from "@/lib/services/build";
 import { getWorkflow, Workflow as WorkflowType } from "@/lib/services/workflow";
 import { getRegistryTypeInfo } from "@/lib/types/registry";
+import { useLegacySurfaceAvailability } from "@/lib/runtime-capabilities";
+import { getErrorMessage } from "@/lib/utils/errorHandling";
 
 export default function NewBuildPage() {
+  const builds = useLegacySurfaceAvailability("builds");
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -48,7 +51,9 @@ export default function NewBuildPage() {
   const isPrefilledFromWorkflow = !!prefilledRepoUrl && !!prefilledWorkflowId;
 
   // Linked workflow state
-  const [linkedWorkflow, setLinkedWorkflow] = useState<WorkflowType | null>(null);
+  const [linkedWorkflow, setLinkedWorkflow] = useState<WorkflowType | null>(
+    null
+  );
   const [loadingWorkflow, setLoadingWorkflow] = useState(false);
 
   // Form state
@@ -63,7 +68,11 @@ export default function NewBuildPage() {
   const [submitting, setSubmitting] = useState(false);
 
   // Registry store
-  const { registries, isLoading: loadingRegistries, fetchRegistries } = useRegistryStore();
+  const {
+    registries,
+    isLoading: loadingRegistries,
+    fetchRegistries,
+  } = useRegistryStore();
 
   const breadcrumbs = [
     { label: "Dashboard", href: "/dashboard" },
@@ -73,25 +82,26 @@ export default function NewBuildPage() {
 
   // Fetch registries on mount
   useEffect(() => {
+    if (!builds.available) return;
     fetchRegistries();
-  }, [fetchRegistries]);
+  }, [fetchRegistries, builds.available]);
 
   // Fetch linked workflow details when workflowId is present
   useEffect(() => {
-    if (prefilledWorkflowId) {
+    if (prefilledWorkflowId && builds.available) {
       setLoadingWorkflow(true);
       getWorkflow(prefilledWorkflowId)
-        .then((data) => {
+        .then(data => {
           setLinkedWorkflow(data);
         })
-        .catch((err) => {
+        .catch(err => {
           console.error("Failed to fetch linked workflow:", err);
         })
         .finally(() => {
           setLoadingWorkflow(false);
         });
     }
-  }, [prefilledWorkflowId]);
+  }, [prefilledWorkflowId, builds.available]);
 
   // Auto-generate image name from repo URL
   useEffect(() => {
@@ -143,6 +153,10 @@ export default function NewBuildPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!builds.available) {
+      toast.error(builds.message);
+      return;
+    }
 
     // Validate
     if (!repoUrl) {
@@ -178,7 +192,7 @@ export default function NewBuildPage() {
       router.push(`/dashboard/build/${response.build.id}`);
     } catch (err) {
       console.error("Failed to start build:", err);
-      toast.error("Failed to start build");
+      toast.error(getErrorMessage(err, "Failed to start build"));
     } finally {
       setSubmitting(false);
     }
@@ -211,11 +225,7 @@ export default function NewBuildPage() {
   })();
 
   const pageActions = (
-    <Button
-      variant="outline"
-      size="sm"
-      onClick={() => router.back()}
-    >
+    <Button variant="outline" size="sm" onClick={() => router.back()}>
       <ArrowLeft className="mr-2 h-4 w-4" />
       Back
     </Button>
@@ -243,18 +253,22 @@ export default function NewBuildPage() {
                   <FolderGit2 className="h-5 w-5 text-muted-foreground" />
                   <div>
                     <CardTitle>Source Repository</CardTitle>
-                    <CardDescription>Configure the source code to build</CardDescription>
+                    <CardDescription>
+                      Configure the source code to build
+                    </CardDescription>
                   </div>
                 </div>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="space-y-2">
-                  <Label htmlFor="repoUrl">Repository URL <span className="text-destructive">*</span></Label>
+                  <Label htmlFor="repoUrl">
+                    Repository URL <span className="text-destructive">*</span>
+                  </Label>
                   <Input
                     id="repoUrl"
                     placeholder="https://github.com/owner/repo"
                     value={repoUrl}
-                    onChange={(e) => setRepoUrl(e.target.value)}
+                    onChange={e => setRepoUrl(e.target.value)}
                     required
                     disabled={isPrefilledFromWorkflow}
                     className={isPrefilledFromWorkflow ? "bg-muted" : ""}
@@ -271,7 +285,7 @@ export default function NewBuildPage() {
                       id="branch"
                       placeholder="main"
                       value={branch}
-                      onChange={(e) => setBranch(e.target.value)}
+                      onChange={e => setBranch(e.target.value)}
                     />
                   </div>
 
@@ -281,7 +295,7 @@ export default function NewBuildPage() {
                       id="buildContext"
                       placeholder="."
                       value={buildContext}
-                      onChange={(e) => setBuildContext(e.target.value)}
+                      onChange={e => setBuildContext(e.target.value)}
                     />
                     <p className="text-xs text-muted-foreground">
                       Directory containing the source (relative to repo root)
@@ -295,9 +309,7 @@ export default function NewBuildPage() {
             <Card>
               <CardHeader>
                 <CardTitle>Target Registry</CardTitle>
-                <CardDescription>
-                  Where to push the built image
-                </CardDescription>
+                <CardDescription>Where to push the built image</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="space-y-2">
@@ -311,8 +323,10 @@ export default function NewBuildPage() {
                       <SelectValue placeholder="Select a registry" />
                     </SelectTrigger>
                     <SelectContent>
-                      {registries.map((registry) => {
-                        const typeInfo = getRegistryTypeInfo(registry.registryType);
+                      {registries.map(registry => {
+                        const typeInfo = getRegistryTypeInfo(
+                          registry.registryType
+                        );
                         return (
                           <SelectItem key={registry.id} value={registry.id}>
                             <div className="flex items-center gap-2">
@@ -346,20 +360,22 @@ export default function NewBuildPage() {
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
-                    <Label htmlFor="imageName">Image Name <span className="text-destructive">*</span></Label>
+                    <Label htmlFor="imageName">
+                      Image Name <span className="text-destructive">*</span>
+                    </Label>
                     <Input
                       id="imageName"
                       placeholder="owner/app"
                       value={imageName}
-                      onChange={(e) => setImageName(e.target.value)}
+                      onChange={e => setImageName(e.target.value)}
                       required
                     />
                     <p className="text-xs text-muted-foreground">
                       {selectedRegistry?.registryType === "ghcr"
                         ? "Format: github-username/image-name"
                         : selectedRegistry?.registryType === "dockerhub"
-                        ? "Format: username/image-name"
-                        : "Name for the image"}
+                          ? "Format: username/image-name"
+                          : "Name for the image"}
                     </p>
                   </div>
 
@@ -369,7 +385,7 @@ export default function NewBuildPage() {
                       id="imageTag"
                       placeholder="latest"
                       value={imageTag}
-                      onChange={(e) => setImageTag(e.target.value)}
+                      onChange={e => setImageTag(e.target.value)}
                     />
                   </div>
                 </div>
@@ -381,9 +397,11 @@ export default function NewBuildPage() {
                     </p>
                     <code className="text-sm">
                       {selectedRegistry.registryUrl ||
-                        (selectedRegistry.registryType === "ghcr" ? "ghcr.io" :
-                         selectedRegistry.registryType === "dockerhub" ? "docker.io" :
-                         "registry")}
+                        (selectedRegistry.registryType === "ghcr"
+                          ? "ghcr.io"
+                          : selectedRegistry.registryType === "dockerhub"
+                            ? "docker.io"
+                            : "registry")}
                       /{imageName}:{imageTag || "latest"}
                     </code>
                   </div>
@@ -422,12 +440,14 @@ export default function NewBuildPage() {
 
                 {!useNixpacks && (
                   <div className="space-y-2">
-                    <Label htmlFor="dockerfile" className="text-xs">Dockerfile Path</Label>
+                    <Label htmlFor="dockerfile" className="text-xs">
+                      Dockerfile Path
+                    </Label>
                     <Input
                       id="dockerfile"
                       placeholder="Dockerfile"
                       value={dockerfile}
-                      onChange={(e) => setDockerfile(e.target.value)}
+                      onChange={e => setDockerfile(e.target.value)}
                       className="text-sm"
                     />
                   </div>
@@ -437,9 +457,14 @@ export default function NewBuildPage() {
                   <div className="pt-2 border-t">
                     <div className="flex items-center gap-2 text-sm">
                       <GitBranch className="h-4 w-4 text-muted-foreground" />
-                      <span className="text-muted-foreground">Building from</span>
+                      <span className="text-muted-foreground">
+                        Building from
+                      </span>
                     </div>
-                    <p className="text-sm font-medium mt-1 truncate" title={repoName}>
+                    <p
+                      className="text-sm font-medium mt-1 truncate"
+                      title={repoName}
+                    >
                       {repoName}
                     </p>
                     <p className="text-xs text-muted-foreground">
@@ -453,7 +478,13 @@ export default function NewBuildPage() {
                   type="submit"
                   form="build-form"
                   className="w-full"
-                  disabled={submitting || registries.length === 0 || !repoUrl}
+                  disabled={
+                    submitting ||
+                    registries.length === 0 ||
+                    !repoUrl ||
+                    !builds.available
+                  }
+                  title={builds.message}
                 >
                   {submitting ? (
                     <>
@@ -499,7 +530,9 @@ export default function NewBuildPage() {
                   ) : linkedWorkflow ? (
                     <>
                       <div>
-                        <p className="text-sm font-medium">{linkedWorkflow.name}</p>
+                        <p className="text-sm font-medium">
+                          {linkedWorkflow.name}
+                        </p>
                         {linkedWorkflow.description && (
                           <p className="text-xs text-muted-foreground mt-1 line-clamp-2">
                             {linkedWorkflow.description}
@@ -507,14 +540,19 @@ export default function NewBuildPage() {
                         )}
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        After the build completes, you can view your workflow with the built image.
+                        After the build completes, you can view your workflow
+                        with the built image.
                       </p>
                       <Button
                         type="button"
                         variant="outline"
                         size="sm"
                         className="w-full"
-                        onClick={() => router.push(`/dashboard/workflow/${prefilledWorkflowId}`)}
+                        onClick={() =>
+                          router.push(
+                            `/dashboard/workflow/${prefilledWorkflowId}`
+                          )
+                        }
                       >
                         <ExternalLink className="mr-2 h-3 w-3" />
                         View Workflow

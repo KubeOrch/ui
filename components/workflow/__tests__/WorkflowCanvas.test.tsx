@@ -3,6 +3,13 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import WorkflowCanvas from "../WorkflowCanvas";
 import { toast } from "sonner";
+import { useLegacySurfaceAvailability } from "@/lib/runtime-capabilities";
+vi.mock("@/lib/runtime-capabilities", () => ({
+  useLegacySurfaceAvailability: vi.fn(() => ({
+    available: true,
+    message: undefined,
+  })),
+}));
 vi.mock("reactflow/dist/style.css", () => ({}));
 vi.mock("reactflow", () => ({
   default: ({ children }: any) => <div>{children}</div>,
@@ -49,8 +56,29 @@ const nodes = [
     data: { name: "config", data: {} },
   },
 ];
-beforeEach(() => vi.clearAllMocks());
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(useLegacySurfaceAvailability).mockReturnValue({
+    available: true,
+    message: undefined,
+  });
+});
 describe("WorkflowCanvas real execution", () => {
+  it("disables hosted run before invoking the executor", () => {
+    vi.mocked(useLegacySurfaceAvailability).mockReturnValue({
+      available: false,
+      message: "Unavailable in hosted mode",
+    });
+    const onRun = vi.fn();
+    render(<WorkflowCanvas initialNodes={nodes} onRun={onRun} />);
+    const run = screen.getByRole("button", { name: "Run" });
+    expect(run).toBeDisabled();
+    fireEvent.click(run);
+    expect(onRun).not.toHaveBeenCalled();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Unavailable in hosted mode"
+    );
+  });
   it("reports missing executor once without simulated success or deployment validation", async () => {
     render(<WorkflowCanvas initialNodes={nodes} />);
     fireEvent.click(screen.getByRole("button", { name: "Run" }));

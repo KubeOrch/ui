@@ -31,6 +31,7 @@ import { useAuthStore } from "@/stores/AuthStore";
 import { useNotificationStore } from "@/stores/NotificationStore";
 import { useNotificationSSE } from "@/hooks/useNotificationSSE";
 import { useTheme } from "next-themes";
+import { useLegacySurfaceAvailability } from "@/lib/runtime-capabilities";
 
 function timeAgo(dateStr: string): string {
   const now = Date.now();
@@ -52,6 +53,7 @@ interface TopBarProps {
 }
 
 export function TopBar({ onOpenCommandPalette }: TopBarProps) {
+  const notificationAccess = useLegacySurfaceAvailability("user-notifications");
   const router = useRouter();
   const { user, removeAuthDetails } = useAuthStore();
   const { theme, setTheme } = useTheme();
@@ -63,11 +65,12 @@ export function TopBar({ onOpenCommandPalette }: TopBarProps) {
     markAllAsRead,
   } = useNotificationStore();
 
-  useNotificationSSE();
+  useNotificationSSE(notificationAccess.available);
 
   useEffect(() => {
+    if (!notificationAccess.available) return;
     fetchNotifications(5);
-  }, [fetchNotifications]);
+  }, [fetchNotifications, notificationAccess.available]);
 
   return (
     <header className="sticky top-0 z-40 flex items-center justify-between border-b border-border bg-background px-6 py-[14px]">
@@ -120,9 +123,16 @@ export function TopBar({ onOpenCommandPalette }: TopBarProps) {
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="relative">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="relative"
+              disabled={!notificationAccess.available}
+              title={notificationAccess.message}
+              aria-label="Notifications"
+            >
               <Bell className="h-5 w-5" />
-              {unreadCount > 0 && (
+              {notificationAccess.available && unreadCount > 0 && (
                 <Badge
                   variant="destructive"
                   className="absolute -right-1 -top-1 h-5 w-5 rounded-full p-0 text-xs"

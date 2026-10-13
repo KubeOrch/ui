@@ -6,7 +6,7 @@ import type { Notification } from "@/lib/services/notification";
 
 const RECONNECT_DELAY_MS = 3000;
 
-export function useNotificationSSE() {
+export function useNotificationSSE(enabled: boolean = true) {
   const token = useAuthStore(state => state.token);
   const isAuthenticated = useAuthStore(state => state.isAuthenticated);
   const addRealtimeNotification = useNotificationStore(
@@ -17,8 +17,18 @@ export function useNotificationSSE() {
     null
   );
   const isConnectingRef = useRef(false);
+  const controllerRef = useRef<AbortController | null>(null);
+  const allowedRef = useRef(false);
+  useEffect(() => {
+    allowedRef.current = enabled && isAuthenticated && Boolean(token);
+    return () => {
+      allowedRef.current = false;
+    };
+  }, [enabled, isAuthenticated, token]);
 
   const cleanup = useCallback(() => {
+    controllerRef.current?.abort();
+    controllerRef.current = null;
     if (streamRef.current) {
       streamRef.current.close();
       streamRef.current = null;
@@ -31,7 +41,13 @@ export function useNotificationSSE() {
   }, []);
 
   const connect = useCallback(async () => {
-    if (!isAuthenticated || !token || isConnectingRef.current) {
+    if (
+      !enabled ||
+      !allowedRef.current ||
+      !isAuthenticated ||
+      !token ||
+      isConnectingRef.current
+    ) {
       return;
     }
 
@@ -40,14 +56,22 @@ export function useNotificationSSE() {
     isConnectingRef.current = true;
 
     const url = `${apiUrl}/user-notifications/stream`;
+    const controller = new AbortController();
+    controllerRef.current = controller;
 
     try {
       const response = await fetch(url, {
+        signal: controller.signal,
         headers: {
           Authorization: `Bearer ${token}`,
           Accept: "text/event-stream",
         },
       });
+
+      if (controller.signal.aborted || !allowedRef.current) {
+        await response.body?.cancel();
+        return;
+      }
 
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}: ${response.statusText}`);
@@ -107,7 +131,12 @@ export function useNotificationSSE() {
 
         // Auto-reconnect
         streamRef.current = null;
-        if (isAuthenticated && token) {
+        if (
+          !controller.signal.aborted &&
+          allowedRef.current &&
+          isAuthenticated &&
+          token
+        ) {
           reconnectTimeoutRef.current = setTimeout(() => {
             connect();
           }, RECONNECT_DELAY_MS);
@@ -119,21 +148,26 @@ export function useNotificationSSE() {
       isConnectingRef.current = false;
 
       // Auto-reconnect on connection failure
-      if (isAuthenticated && token) {
+      if (
+        !controller.signal.aborted &&
+        allowedRef.current &&
+        isAuthenticated &&
+        token
+      ) {
         reconnectTimeoutRef.current = setTimeout(() => {
           connect();
         }, RECONNECT_DELAY_MS);
       }
     }
-  }, [isAuthenticated, token, addRealtimeNotification]);
+  }, [enabled, isAuthenticated, token, addRealtimeNotification]);
 
   useEffect(() => {
-    if (isAuthenticated && token) {
+    if (enabled && isAuthenticated && token) {
       connect();
     }
 
     return () => {
       cleanup();
     };
-  }, [isAuthenticated, token, connect, cleanup]);
+  }, [enabled, isAuthenticated, token, connect, cleanup]);
 }

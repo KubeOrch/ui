@@ -1,6 +1,7 @@
 "use client";
 
 import { useTerminal } from "@/lib/hooks/useTerminal";
+import { useLegacySurfaceAvailability } from "@/lib/runtime-capabilities";
 import { Button } from "@/components/ui/button";
 import {
   RefreshCw,
@@ -39,6 +40,7 @@ export function TerminalTab({
   resourceType,
   containers = [],
 }: TerminalTabProps) {
+  const terminal = useLegacySurfaceAvailability("resources");
   const terminalRef = useRef<HTMLDivElement>(null);
   const xtermRef = useRef<Terminal | null>(null);
   const fitAddonRef = useRef<FitAddon | null>(null);
@@ -50,7 +52,7 @@ export function TerminalTab({
       resourceId,
       container,
       "/bin/sh",
-      resourceType === "Pod",
+      resourceType === "Pod" && terminal.available,
       data => {
         // onOutput callback
         if (xtermRef.current) {
@@ -67,7 +69,8 @@ export function TerminalTab({
 
   // Initialize xterm.js
   useEffect(() => {
-    if (!terminalRef.current || resourceType !== "Pod") return;
+    if (!terminalRef.current || resourceType !== "Pod" || !terminal.available)
+      return;
 
     // Create terminal instance
     const term = new Terminal({
@@ -147,7 +150,7 @@ export function TerminalTab({
       clearTimeout(resizeTimeout);
       term.dispose();
     };
-  }, [resourceType, sendInput, sendResize]);
+  }, [resourceType, sendInput, sendResize, terminal.available]);
 
   // Display metadata when connected
   useEffect(() => {
@@ -236,6 +239,17 @@ export function TerminalTab({
   const handleContainerChange = (value: string) => {
     setContainer(value);
   };
+
+  if (!terminal.available) {
+    return (
+      <div
+        role="status"
+        className="flex items-center justify-center h-96 text-muted-foreground"
+      >
+        {terminal.message}
+      </div>
+    );
+  }
 
   if (resourceType !== "Pod") {
     return (

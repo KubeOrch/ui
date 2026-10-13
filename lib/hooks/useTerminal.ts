@@ -31,7 +31,13 @@ const RECONNECT_DELAY_MS = 3000;
 // Global connection tracker to prevent duplicate connections
 const activeConnections = new Set<string>();
 
-export function buildTerminalWebSocketUrl(baseUrl: string, resourceId: string, shell: string, container: string | undefined, ticket: string): string {
+export function buildTerminalWebSocketUrl(
+  baseUrl: string,
+  resourceId: string,
+  shell: string,
+  container: string | undefined,
+  ticket: string
+): string {
   const wsBaseUrl = baseUrl.replace(/^http/, "ws");
   const params = new URLSearchParams({ shell, ticket });
   if (container) params.set("container", container);
@@ -55,8 +61,15 @@ export function useTerminal(
   const hasInitialized = useRef(false);
   const connectionKeyRef = useRef<string | null>(null);
   const shouldReconnectRef = useRef<boolean>(true);
+  const ticketRequestRef = useRef<AbortController | null>(null);
+  const enabledRef = useRef(enabled);
+  useEffect(() => {
+    enabledRef.current = enabled;
+  }, [enabled]);
 
   const cleanup = useCallback(() => {
+    ticketRequestRef.current?.abort();
+    ticketRequestRef.current = null;
     if (wsRef.current) {
       // Only close if the WebSocket is OPEN or CLOSING
       // Don't close if it's still CONNECTING (readyState === 0)
@@ -152,16 +165,56 @@ export function useTerminal(
       return;
     }
 
+    ticketRequestRef.current?.abort();
+    const ticketRequest = new AbortController();
+    ticketRequestRef.current = ticketRequest;
     try {
-      const ticketResponse = await fetch(`${baseUrl}/resources/${encodeURIComponent(resourceId)}/exec/terminal/ticket`, {
-        method: "POST",
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ method: "exec" }),
-      });
-      if (!ticketResponse.ok) throw new Error("Unable to create terminal session");
-      const ticketPayload = (await ticketResponse.json()) as { ticket?: string };
-      if (!ticketPayload.ticket) throw new Error("Unable to create terminal session");
-      const url = buildTerminalWebSocketUrl(baseUrl, resourceId, shell, container, ticketPayload.ticket);
+      const ticketResponse = await fetch(
+        `${baseUrl}/resources/${encodeURIComponent(resourceId)}/exec/terminal/ticket`,
+        {
+          method: "POST",
+          signal: ticketRequest.signal,
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ method: "exec" }),
+        }
+      );
+      if (!ticketResponse.ok) {
+        const failure = (await ticketResponse.json().catch(() => null)) as {
+          code?: string;
+          error?: string;
+        } | null;
+        if (failure?.code === "hosted_surface_unavailable") {
+          shouldReconnectRef.current = false;
+          throw new Error(
+            "Terminals are unavailable in hosted mode. Use workspace applications and Observe integrations."
+          );
+        }
+        throw new Error(failure?.error || "Unable to create terminal session");
+      }
+      const ticketPayload = (await ticketResponse.json()) as {
+        ticket?: string;
+      };
+      if (
+        ticketRequest.signal.aborted ||
+        !enabledRef.current ||
+        useAuthStore.getState().token !== token
+      ) {
+        isConnectingRef.current = false;
+        activeConnections.delete(connectionKey);
+        return;
+      }
+      if (!ticketPayload.ticket)
+        throw new Error("Unable to create terminal session");
+      const url = buildTerminalWebSocketUrl(
+        baseUrl,
+        resourceId,
+        shell,
+        container,
+        ticketPayload.ticket
+      );
 
       const ws = new WebSocket(url);
       wsRef.current = ws;
@@ -229,6 +282,11 @@ export function useTerminal(
         }
       };
     } catch (err) {
+      if (ticketRequest.signal.aborted) {
+        isConnectingRef.current = false;
+        activeConnections.delete(connectionKey);
+        return;
+      }
       setError(err instanceof Error ? err.message : "Connection failed");
       setIsConnected(false);
       isConnectingRef.current = false;
