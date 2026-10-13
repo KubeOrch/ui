@@ -19,11 +19,13 @@ import {
 export function WorkspaceBuildsView() {
   const state = useBuildApplication();
   const { selected, scope, workspace, params, router } = state;
+  const workspaceId = workspace?.id;
+  const applicationId = selected?.id;
   const availability = useLegacySurfaceAvailability("builds");
   const cursor = params.get("cursor") || "";
   const read = useCallback(
-    () => listBuilds(workspace!.id, selected!.id, cursor),
-    [workspace?.id, selected?.id, cursor]
+    () => listBuilds(workspaceId!, applicationId!, cursor),
+    [workspaceId, applicationId, cursor]
   );
   const builds = useScopedRead(
     availability.available && scope && selected
@@ -98,7 +100,7 @@ export function WorkspaceBuildsView() {
                 variant="outline"
                 onClick={() => {
                   const query = new URLSearchParams(params.toString());
-              query.set("cursor", builds.data!.nextCursor!);
+                  query.set("cursor", builds.data!.nextCursor!);
                   router.push(`/dashboard/build?${query.toString()}`);
                 }}
               >
