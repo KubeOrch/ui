@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import {
   Search,
   X,
@@ -42,6 +42,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
+  DialogDescription,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -51,7 +52,9 @@ import {
   TemplateMetadata,
 } from "@/lib/services/templates";
 import { Badge } from "@/components/ui/badge";
-import { toast } from "sonner";
+import { useSearchParams } from "next/navigation";
+import { useAuthStore } from "@/stores/AuthStore";
+import { useWorkflowIdentityStore } from "@/lib/workflow-identity";
 
 // Icon mapping from template icon name to Lucide component and colors
 const ICON_MAP: Record<
@@ -356,47 +359,82 @@ interface CommandPaletteProps {
   isOpen: boolean;
   onClose: () => void;
   onSelectTemplate: (template: TemplateMetadata) => void;
+  workspaceId: string | null;
 }
 
-export default function CommandPalette({
+export default function CommandPalette(props: CommandPaletteProps) {
+  const requestedWorkspace = useSearchParams().get("workspaceId") || null;
+  const userId = useAuthStore(state =>
+    state.isAuthenticated && state.token ? state.user?.id : null
+  );
+  const identity = useWorkflowIdentityStore(state => state.revision);
+  const unavailable = !userId
+    ? "Sign in to load component templates."
+    : requestedWorkspace !== props.workspaceId
+      ? "The selected workspace does not match this workflow. Reload the workflow before adding components."
+      : undefined;
+  // Opening gets a fresh catalog. Context changes unmount rows immediately;
+  // the previous request is aborted and cannot publish into the next dialog.
+  if (!props.isOpen) return null;
+  return (
+    <CommandPaletteContent
+      key={`${userId}:${identity}:${requestedWorkspace}:${props.workspaceId}:${unavailable}`}
+      {...props}
+      unavailable={unavailable}
+    />
+  );
+}
+
+function CommandPaletteContent({
   isOpen,
   onClose,
   onSelectTemplate,
-}: CommandPaletteProps) {
+  workspaceId,
+  unavailable,
+}: CommandPaletteProps & { unavailable?: string }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearchQuery, setDebouncedSearchQuery] = useState("");
   const [templates, setTemplates] = useState<TemplateMetadata[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(!unavailable);
+  const [loadError, setLoadError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [selectedIndex, setSelectedIndex] = useState(0);
 
   // Debounce search query
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedSearchQuery(searchQuery);
+      setSelectedIndex(0);
     }, 300);
 
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  // Load templates when dialog opens
+  // The request scope comes from explicit workflow navigation, never the
+  // automatically selected workspace preference used by other pages.
   useEffect(() => {
-    if (isOpen) {
-      setIsLoading(true);
-      getAvailableTemplates()
-        .then(data => {
-          setTemplates(data);
-          setIsLoading(false);
-        })
-        .catch(error => {
-          console.error("Failed to load templates:", error);
-          toast.error("Failed to load templates");
-          setIsLoading(false);
-        });
-      setSearchQuery("");
-      setDebouncedSearchQuery("");
-      setSelectedIndex(0);
-    }
-  }, [isOpen]);
+    if (unavailable) return;
+    const controller = new AbortController();
+    let current = true;
+    getAvailableTemplates(workspaceId, controller.signal)
+      .then(data => {
+        if (!current) return;
+        setTemplates(data);
+        setIsLoading(false);
+      })
+      .catch(() => {
+        if (!current) return;
+        setTemplates([]);
+        setLoadError(
+          "Unable to load templates for the current context. Check unrestricted workspace membership and retry."
+        );
+        setIsLoading(false);
+      });
+    return () => {
+      current = false;
+      controller.abort();
+    };
+  }, [workspaceId, unavailable, attempt]);
 
   // Normalize string for search (treat spaces, hyphens, underscores as equivalent)
   const normalizeForSearch = (str: string) =>
@@ -419,10 +457,28 @@ export default function CommandPalette({
     );
   }, [templates, debouncedSearchQuery]);
 
+  const handleSelectTemplate = useCallback(
+    (template: TemplateMetadata) => {
+      onSelectTemplate(template);
+      onClose();
+    },
+    [onSelectTemplate, onClose]
+  );
+
   // Handle keyboard navigation
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!isOpen) return;
+      // Native buttons (including error retry) keep their own activation;
+      // catalog shortcuts apply while typing in the search field.
+      if (
+        e.key !== "Escape" &&
+        ((e.target instanceof Element && e.target.closest("button")) ||
+          unavailable ||
+          loadError ||
+          isLoading)
+      )
+        return;
 
       switch (e.key) {
         case "ArrowDown":
@@ -450,17 +506,16 @@ export default function CommandPalette({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, filteredTemplates, selectedIndex, onClose]);
-
-  // Reset selected index when filtered results change
-  useEffect(() => {
-    setSelectedIndex(0);
-  }, [debouncedSearchQuery]);
-
-  const handleSelectTemplate = (template: TemplateMetadata) => {
-    onSelectTemplate(template);
-    onClose();
-  };
+  }, [
+    isOpen,
+    filteredTemplates,
+    selectedIndex,
+    onClose,
+    handleSelectTemplate,
+    unavailable,
+    loadError,
+    isLoading,
+  ]);
 
   const getCategoryColor = (category: string) => {
     const colors: Record<string, string> = {
@@ -490,6 +545,11 @@ export default function CommandPalette({
           <DialogTitle className="text-base font-semibold">
             Add Component
           </DialogTitle>
+          <DialogDescription className="text-xs text-muted-foreground">
+            {workspaceId
+              ? "Built-in components and extensions enabled in this workspace. Cluster CRDs and controllers must be installed separately."
+              : "Built-in Community components. Select a workspace workflow to discover its enabled extensions."}
+          </DialogDescription>
         </DialogHeader>
 
         {/* Search Input */}
@@ -519,7 +579,24 @@ export default function CommandPalette({
 
         {/* Results */}
         <ScrollArea className="max-h-96 border-t">
-          {isLoading ? (
+          {unavailable || loadError ? (
+            <div className="space-y-3 p-8 text-center text-sm">
+              <p role="alert">{unavailable || loadError}</p>
+              {!unavailable && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setTemplates([]);
+                    setLoadError("");
+                    setIsLoading(true);
+                    setAttempt(value => value + 1);
+                  }}
+                >
+                  Retry templates
+                </Button>
+              )}
+            </div>
+          ) : isLoading ? (
             <div className="p-8 text-center text-sm text-muted-foreground">
               Loading templates...
             </div>
