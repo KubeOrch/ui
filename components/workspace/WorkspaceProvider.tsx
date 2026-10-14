@@ -103,6 +103,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     const query = new URLSearchParams(params.toString());
     query.set("workspaceId", id);
     query.delete("environmentId");
+    query.delete("namespace");
     query.delete("cursor");
     query.delete("environmentCursor");
     query.delete("clusterId");

@@ -1,6 +1,6 @@
 import { Badge } from "@/components/ui/badge";
 import { AlertTriangle, AlertCircle, Info } from "lucide-react";
-import type { AlertSeverity } from "@/lib/services/alerts";
+import type { AlertSeverity } from "@/lib/services/workspace-alerts";
 
 const config: Record<
   AlertSeverity,

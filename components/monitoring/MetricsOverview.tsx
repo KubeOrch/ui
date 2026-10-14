@@ -11,10 +11,8 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useClusterStore } from "@/stores/ClusterStore";
 import { MetricCard } from "./MetricCard";
-import { AlertRuleBuilder } from "./AlertRuleBuilder";
 import { Cpu, MemoryStick, HardDrive, Layers } from "lucide-react";
 import api from "@/lib/api";
-import type { AlertRuleType } from "@/lib/services/alerts";
 
 interface ClusterMetricsData {
   clusterName: string;
@@ -69,10 +67,6 @@ export function MetricsOverview() {
   const [selectedCluster, setSelectedCluster] = useState("all");
   const [data, setData] = useState<MetricsOverviewData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [alertBuilderOpen, setAlertBuilderOpen] = useState(false);
-  const [prefillMetric, setPrefillMetric] = useState<string>("");
-  const [prefillType, setPrefillType] = useState<AlertRuleType>("cluster");
-  const [prefillCluster, setPrefillCluster] = useState<string>("");
 
   const fetchMetrics = useCallback(async () => {
     setIsLoading(true);
@@ -93,13 +87,6 @@ export function MetricsOverview() {
     return () => clearInterval(interval);
   }, [fetchMetrics]);
 
-  const openAlertBuilder = (metric: string, cluster?: string) => {
-    setPrefillMetric(metric);
-    setPrefillType("cluster");
-    setPrefillCluster(cluster || "");
-    setAlertBuilderOpen(true);
-  };
-
   if (isLoading && !data) {
     return (
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
@@ -112,7 +99,6 @@ export function MetricsOverview() {
 
   // Get metrics for selected cluster or totals
   let displayMetrics = data?.totals;
-  let displayClusterName = "";
   if (selectedCluster !== "all" && data?.clusters) {
     const clusterData = data.clusters.find(
       c => c.clusterName === selectedCluster
@@ -131,7 +117,6 @@ export function MetricsOverview() {
         nodeCount: clusterData.nodeCount,
         podCount: clusterData.podCount,
       };
-      displayClusterName = clusterData.clusterName;
     }
   }
 
@@ -183,9 +168,6 @@ export function MetricsOverview() {
           percentage={displayMetrics.cpuPercent}
           used={formatMillicores(displayMetrics.cpuUsed)}
           capacity={formatMillicores(displayMetrics.cpuCapacity)}
-          onCreateAlert={() =>
-            openAlertBuilder("cpu_percentage", displayClusterName)
-          }
         />
         <MetricCard
           title="Memory"
@@ -195,9 +177,6 @@ export function MetricsOverview() {
           percentage={displayMetrics.memoryPercent}
           used={formatBytes(displayMetrics.memoryUsed)}
           capacity={formatBytes(displayMetrics.memoryCapacity)}
-          onCreateAlert={() =>
-            openAlertBuilder("memory_percentage", displayClusterName)
-          }
         />
         <MetricCard
           title="Storage"
@@ -207,9 +186,6 @@ export function MetricsOverview() {
           percentage={displayMetrics.storagePercent}
           used={formatBytes(displayMetrics.storageUsed)}
           capacity={formatBytes(displayMetrics.storageCapacity)}
-          onCreateAlert={() =>
-            openAlertBuilder("storage_percentage", displayClusterName)
-          }
         />
         <MetricCard
           title="Pods"
@@ -226,15 +202,6 @@ export function MetricsOverview() {
           capacity={`${displayMetrics.nodeCount} nodes`}
         />
       </div>
-
-      {/* Alert Builder */}
-      <AlertRuleBuilder
-        open={alertBuilderOpen}
-        onOpenChange={setAlertBuilderOpen}
-        prefillType={prefillType}
-        prefillMetric={prefillMetric}
-        prefillCluster={prefillCluster}
-      />
     </div>
   );
 }
