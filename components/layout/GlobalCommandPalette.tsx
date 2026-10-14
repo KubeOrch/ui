@@ -25,6 +25,7 @@ import {
   Layout,
   Package,
   Loader2,
+  Upload,
 } from "lucide-react";
 
 interface GlobalCommandPaletteProps {
@@ -34,6 +35,12 @@ interface GlobalCommandPaletteProps {
 
 // Static page navigation items
 const pages = [
+  {
+    name: "Compose imports",
+    path: "/dashboard/imports",
+    icon: Upload,
+    keywords: ["compose", "upload", "draft"],
+  },
   {
     name: "Dashboard",
     path: "/dashboard",

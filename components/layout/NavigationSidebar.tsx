@@ -37,6 +37,7 @@ import {
   Container,
   Plug,
   Bell,
+  Upload,
 } from "lucide-react";
 import {
   Collapsible,
@@ -67,6 +68,11 @@ const navItems = [
     title: "Builds",
     icon: Container,
     href: "/dashboard/build",
+  },
+  {
+    title: "Compose imports",
+    icon: Upload,
+    href: "/dashboard/imports",
   },
   {
     title: "Clusters",
@@ -225,7 +231,8 @@ export function NavigationSidebar() {
                           href={
                             (item.title === "Applications" ||
                               item.title === "Cluster inventory" ||
-                              item.title === "Builds") &&
+                              item.title === "Builds" ||
+                              item.title === "Compose imports") &&
                             workspace
                               ? `${item.href}?workspaceId=${encodeURIComponent(workspace.id)}`
                               : item.href

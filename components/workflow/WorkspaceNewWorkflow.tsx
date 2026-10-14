@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Button } from "@/components/ui/button";
@@ -69,8 +70,14 @@ export function WorkspaceNewWorkflow() {
           <CardContent>
             <p className="text-sm text-muted-foreground mb-4">
               Design and version this workflow in the selected workspace.
-              Execution and imports require workspace cluster authorization.
+              Compose imports are reviewed separately before creating an
+              Application draft.
             </p>
+            <Button asChild variant="outline" className="mb-4">
+              <Link href={workflowHref("/dashboard/imports")}>
+                Review Compose imports
+              </Link>
+            </Button>
             <form onSubmit={submit} className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="workflow-name">Name</Label>

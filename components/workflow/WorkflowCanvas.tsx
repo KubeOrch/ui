@@ -67,10 +67,8 @@ import NodeSettingsPanel from "./NodeSettingsPanel";
 import WorkflowSettingsPanel from "./WorkflowSettingsPanel";
 import CommandPalette from "./CommandPalette";
 import { MiniLogsPanel } from "./MiniLogsPanel";
-import { ImportDialog } from "./ImportDialog";
 import { Workflow, updateWorkflow } from "@/lib/services/workflow";
 import { TemplateMetadata } from "@/lib/services/templates";
-import { ImportAnalysis } from "@/lib/services/import";
 
 const nodeTypes = {
   deployment: DeploymentNode,
@@ -137,7 +135,6 @@ function WorkflowCanvasContent({
   const [settingsPanelOpen, setSettingsPanelOpen] = useState(false);
   const [workflowSettingsOpen, setWorkflowSettingsOpen] = useState(false);
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
-  const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [selectedNodeData, setSelectedNodeData] =
     useState<WorkflowNodeData | null>(null);
@@ -1689,58 +1686,6 @@ function WorkflowCanvasContent({
     setCommandPaletteOpen(false);
   }, []);
 
-  const handleImport = useCallback(
-    (analysis: ImportAnalysis) => {
-      // Calculate offset to avoid overlapping with existing nodes
-      const existingMaxX = nodes.reduce(
-        (max, n) => Math.max(max, n.position.x),
-        0
-      );
-      const offsetX = existingMaxX > 0 ? existingMaxX + 300 : 0;
-
-      // Find max node ID to avoid collisions
-      let maxId = getNextNodeId(nodes);
-
-      // Map old node IDs to new node IDs
-      const idMap: Record<string, string> = {};
-      const newNodes: Node[] = analysis.suggestedNodes.map(node => {
-        const newId = `node-${maxId}`;
-        idMap[node.id] = newId;
-        maxId++;
-
-        return {
-          ...node,
-          id: newId,
-          position: {
-            x: node.position.x + offsetX,
-            y: node.position.y,
-          },
-          data: {
-            ...node.data,
-            id: newId,
-          },
-        };
-      });
-
-      // Update edges to use new node IDs
-      const newEdges: Edge[] = analysis.suggestedEdges.map(edge => ({
-        ...edge,
-        id: `edge-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
-        source: idMap[edge.source] || edge.source,
-        target: idMap[edge.target] || edge.target,
-      }));
-
-      setNodes(nds => [...nds, ...newNodes]);
-      setEdges(eds => [...eds, ...newEdges]);
-      setNodeId(maxId);
-
-      toast.success(
-        `Imported ${newNodes.length} nodes and ${newEdges.length} connections`
-      );
-    },
-    [nodes, getNextNodeId, setNodes, setEdges]
-  );
-
   const handleSelectTemplate = useCallback(
     (template: TemplateMetadata) => {
       const nodeIdStr = `node-${nodeId}`;
@@ -2258,12 +2203,6 @@ function WorkflowCanvasContent({
         onSelectTemplate={handleSelectTemplate}
       />
 
-      <ImportDialog
-        isOpen={importDialogOpen}
-        onClose={() => setImportDialogOpen(false)}
-        onImport={handleImport}
-      />
-
       {workflow && (
         <WorkflowSettingsPanel
           isOpen={workflowSettingsOpen}
@@ -2296,14 +2235,18 @@ function WorkflowCanvasContent({
             onEdgesChangeProp?.(restoredEdges as Edge[]);
             toast.success("Workflow restored to previous version");
           }}
-          onImport={
-            workflowWorkspaceId()
-              ? undefined
-              : () => {
-                  setWorkflowSettingsOpen(false);
-                  setImportDialogOpen(true);
-                }
-          }
+          onImport={() => {
+            const canonical = workflow?.workspace_id;
+            const workspaceId =
+              canonical && canonical !== "000000000000000000000000"
+                ? canonical
+                : workflowWorkspaceId();
+            router.push(
+              workspaceId
+                ? `/dashboard/imports?workspaceId=${encodeURIComponent(workspaceId)}`
+                : "/dashboard/imports"
+            );
+          }}
         />
       )}
 

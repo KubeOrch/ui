@@ -192,7 +192,7 @@ export default function WorkflowSettingsPanel({
               {onImport && (
                 <Button onClick={onImport} variant="outline" className="w-full">
                   <Upload className="h-4 w-4 mr-2" />
-                  Import from docker-compose or Git
+                  Review Compose imports
                 </Button>
               )}
               <Button
