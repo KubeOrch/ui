@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, Suspense } from "react";
 import { WorkspaceProvider } from "@/components/workspace/WorkspaceProvider";
+import { WorkspaceInboxProvider } from "@/components/notification/WorkspaceInboxProvider";
 import { NavigationSidebar } from "./NavigationSidebar";
 import { TopBar } from "./TopBar";
 import { GlobalCommandPalette } from "./GlobalCommandPalette";
@@ -40,18 +41,20 @@ export function AppLayout({ children }: AppLayoutProps) {
       }
     >
       <WorkspaceProvider>
-        <div className="flex h-screen w-full bg-background">
-          <NavigationSidebar />
-          <div className="flex flex-1 flex-col">
-            <TopBar onOpenCommandPalette={openCommandPalette} />
-            <main className="flex-1">{children}</main>
+        <WorkspaceInboxProvider>
+          <div className="flex h-screen w-full bg-background">
+            <NavigationSidebar />
+            <div className="flex flex-1 flex-col">
+              <TopBar onOpenCommandPalette={openCommandPalette} />
+              <main className="flex-1">{children}</main>
+            </div>
           </div>
-        </div>
 
-        <GlobalCommandPalette
-          open={commandPaletteOpen}
-          onOpenChange={setCommandPaletteOpen}
-        />
+          <GlobalCommandPalette
+            open={commandPaletteOpen}
+            onOpenChange={setCommandPaletteOpen}
+          />
+        </WorkspaceInboxProvider>
       </WorkspaceProvider>
     </Suspense>
   );

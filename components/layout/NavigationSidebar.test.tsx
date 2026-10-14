@@ -20,6 +20,10 @@ beforeEach(() => {
 afterEach(cleanup);
 it("keeps the selected workspace on notification and OpenCost submenu links", () => {
   render(<NavigationSidebar />);
+  expect(screen.getByRole("link", { name: "Personal inbox" })).toHaveAttribute(
+    "href",
+    "/dashboard/notifications?workspaceId=workspace"
+  );
   expect(screen.getByRole("link", { name: "Notifications" })).toHaveAttribute(
     "href",
     "/dashboard/integrations/notifications?workspaceId=workspace"

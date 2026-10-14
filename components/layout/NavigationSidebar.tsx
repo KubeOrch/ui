@@ -50,6 +50,11 @@ import { useSidebarStore } from "@/stores/SidebarStore";
 
 const navItems = [
   {
+    title: "Personal inbox",
+    icon: Bell,
+    href: "/dashboard/notifications",
+  },
+  {
     title: "Dashboard",
     icon: Home,
     href: "/dashboard",
@@ -232,7 +237,8 @@ export function NavigationSidebar() {
                             (item.title === "Applications" ||
                               item.title === "Cluster inventory" ||
                               item.title === "Builds" ||
-                              item.title === "Compose imports") &&
+                              item.title === "Compose imports" ||
+                              item.title === "Personal inbox") &&
                             workspace
                               ? `${item.href}?workspaceId=${encodeURIComponent(workspace.id)}`
                               : item.href
