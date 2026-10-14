@@ -306,4 +306,49 @@ describe("personal workspace inbox transport boundary", () => {
       "/dashboard/monitoring/alerts?workspaceId=workspace-1&environmentId=env-1&namespace=apps&view=events"
     );
   });
+  it("requires a bounded cursor and exact legacy archive completion evidence", async () => {
+    transport.get.mockResolvedValueOnce({
+      data: {
+        ...envelope().data,
+        pageInfo: { hasMore: true, nextCursor: "x".repeat(1025) },
+      },
+    });
+    await expect(listInbox("workspace-1", "user-1", {})).rejects.toThrow(
+      /pagination/
+    );
+    const legacy = {
+      id: "legacy-1",
+      createdAt: date,
+      updatedAt: date,
+      read: false,
+      revision: 0,
+    };
+    transport.get.mockResolvedValueOnce({
+      data: {
+        workspaceId: "workspace-1",
+        recipientId: "user-1",
+        items: [{ ...legacy, revision: 2 }],
+        pageInfo: { hasMore: false, nextCursor: null },
+      },
+    });
+    await expect(listLegacyInbox("workspace-1", "user-1", "")).rejects.toThrow(
+      /metadata/
+    );
+    for (const changed of [
+      { revision: 0, archivedAt: date },
+      { revision: 1 },
+      { id: "legacy-2", revision: 1, archivedAt: date },
+    ]) {
+      transport.post.mockResolvedValueOnce({
+        data: {
+          workspaceId: "workspace-1",
+          recipientId: "user-1",
+          legacy: { ...legacy, ...changed },
+        },
+      });
+      await expect(
+        archiveLegacyInbox("workspace-1", "user-1", legacy, "archive-key")
+      ).rejects.toThrow(/archive/);
+    }
+  });
 });

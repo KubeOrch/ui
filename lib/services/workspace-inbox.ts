@@ -117,7 +117,7 @@ function checkPageInfo(info: PageInfo) {
     (info.nextCursor !== null &&
       (typeof info.nextCursor !== "string" ||
         !info.nextCursor ||
-        info.nextCursor.length > 1536)) ||
+        info.nextCursor.length > 1024)) ||
     info.hasMore !== Boolean(info.nextCursor)
   )
     throw new Error("Inbox pagination could not be verified.");
@@ -364,7 +364,9 @@ function checkLegacy(item: LegacyInboxItem) {
     !validDate(item.createdAt) ||
     !validDate(item.updatedAt) ||
     typeof item.read !== "boolean" ||
-    !validRevision(item.revision) ||
+    !Number.isSafeInteger(item.revision) ||
+    item.revision < 0 ||
+    item.revision > 1 ||
     (item.archivedAt !== undefined && !validDate(item.archivedAt))
   )
     throw new Error("Legacy inbox metadata could not be verified.");
@@ -404,8 +406,12 @@ export async function archiveLegacyInbox(
   );
   checkIdentity(data, workspace, recipient);
   checkLegacy(data.legacy);
-  if (data.legacy.id !== item.id)
-    throw new Error("Legacy inbox archive identity changed.");
+  if (
+    data.legacy.id !== item.id ||
+    data.legacy.revision !== 1 ||
+    !data.legacy.archivedAt
+  )
+    throw new Error("Legacy inbox archive could not be confirmed.");
   return data.legacy;
 }
 
