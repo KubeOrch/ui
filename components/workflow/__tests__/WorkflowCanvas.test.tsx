@@ -4,6 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import WorkflowCanvas from "../WorkflowCanvas";
 import { toast } from "sonner";
 import { useLegacySurfaceAvailability } from "@/lib/runtime-capabilities";
+const routing = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => routing,
+  useSearchParams: () => new URLSearchParams(),
+}));
 vi.mock("@/lib/runtime-capabilities", () => ({
   useLegacySurfaceAvailability: vi.fn(() => ({
     available: true,
@@ -46,12 +51,13 @@ vi.mock("../NetworkPolicyNode", () => ({ default: () => null }));
 vi.mock("../NodeSettingsPanel", () => ({ default: () => null }));
 vi.mock("../WorkflowSettingsPanel", () => ({
   default: ({ onImport }: any) => (
-    <button disabled={!onImport}>Import workflow</button>
+    <button disabled={!onImport} onClick={onImport}>
+      Review Compose imports
+    </button>
   ),
 }));
 vi.mock("../CommandPalette", () => ({ default: () => null }));
 vi.mock("../MiniLogsPanel", () => ({ MiniLogsPanel: () => null }));
-vi.mock("../ImportDialog", () => ({ ImportDialog: () => null }));
 const nodes = [
   {
     id: "n1",
@@ -143,7 +149,7 @@ describe("WorkflowCanvas real execution", () => {
   });
 });
 
-it("preserves Community import even for a legacy JSON zero workspace ID", async () => {
+it("routes legacy zero-workspace definitions to explicit workspace imports", async () => {
   render(
     <WorkflowCanvas
       workflow={
@@ -157,27 +163,37 @@ it("preserves Community import even for a legacy JSON zero workspace ID", async 
       openSettings
     />
   );
-  expect(
-    await screen.findByRole("button", { name: "Import workflow" })
-  ).toBeEnabled();
+  const button = await screen.findByRole("button", {
+    name: "Review Compose imports",
+  });
+  fireEvent.click(button);
+  expect(routing.push).toHaveBeenCalledWith("/dashboard/imports");
 });
 
-it("disables legacy import for an explicit workspace definition", async () => {
+it("routes a canonical workspace definition to review imports without appending to the workflow", async () => {
   window.history.replaceState(
     {},
     "",
     "/dashboard/workflow/scoped?workspaceId=workspace-a"
   );
+  const onNodesChange = vi.fn();
   render(
     <WorkflowCanvas
       workflow={
         { id: "scoped", status: "draft", workspace_id: "workspace-a" } as any
       }
       initialNodes={nodes}
+      onNodesChange={onNodesChange}
       openSettings
     />
   );
-  expect(
-    await screen.findByRole("button", { name: "Import workflow" })
-  ).toBeDisabled();
+  const button = await screen.findByRole("button", {
+    name: "Review Compose imports",
+  });
+  onNodesChange.mockClear();
+  fireEvent.click(button);
+  expect(routing.push).toHaveBeenCalledWith(
+    "/dashboard/imports?workspaceId=workspace-a"
+  );
+  expect(onNodesChange).not.toHaveBeenCalled();
 });
