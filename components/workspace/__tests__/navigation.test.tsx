@@ -140,6 +140,23 @@ beforeEach(() => {
   vi.mocked(platform.getApplication).mockResolvedValue(application("a"));
 });
 describe("workspace application journey", () => {
+  it("clears the alert environment, namespace and cursor when switching workspaces", async () => {
+    routing.path = "/dashboard/monitoring/alerts";
+    routing.query =
+      "workspaceId=a&environmentId=env1&namespace=old-tenant&cursor=old-page";
+    render(
+      <WorkspaceProvider>
+        <Switcher />
+      </WorkspaceProvider>
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId("selected")).toHaveTextContent("a")
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Switch workspace" }));
+    expect(routing.push).toHaveBeenCalledWith(
+      "/dashboard/monitoring/alerts?workspaceId=b"
+    );
+  });
   it("loads actual application metadata and desired state in read-only details", async () => {
     render(
       <WorkspaceProvider>

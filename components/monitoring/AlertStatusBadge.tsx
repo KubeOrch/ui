@@ -1,5 +1,5 @@
 import { Badge } from "@/components/ui/badge";
-import type { AlertEventStatus } from "@/lib/services/alerts";
+import type { AlertEventStatus } from "@/lib/services/workspace-alerts";
 
 const config: Record<AlertEventStatus, { label: string; className: string }> = {
   firing: {
