@@ -54,13 +54,16 @@ export function WorkspaceAlertsPanel() {
   const routeMatches = params.get("workspaceId") === workspace.id;
   const environment = routeMatches ? params.get("environmentId") || "" : "";
   const namespace = routeMatches ? params.get("namespace") || "" : "";
+  const initialView =
+    routeMatches && params.get("view") === "events" ? "events" : "rules";
   return (
     <AlertManager
-      key={`${account}:${epoch}:${workspace.id}:${workspace.role}:${JSON.stringify(workspace.accessScope || null)}:${environment}:${namespace}`}
+      key={`${account}:${epoch}:${workspace.id}:${workspace.role}:${JSON.stringify(workspace.accessScope || null)}:${environment}:${namespace}:${initialView}`}
       workspace={workspace}
       actor={account}
       environment={environment}
       namespace={namespace}
+      initialView={initialView}
       refreshMembership={context.retry}
     />
   );
@@ -79,16 +82,18 @@ function AlertManager({
   actor,
   environment,
   namespace,
+  initialView,
   refreshMembership,
 }: {
   workspace: Workspace;
   actor: string;
   environment: string;
   namespace: string;
+  initialView: "rules" | "events";
   refreshMembership: () => void;
 }) {
   const router = useRouter();
-  const [view, setView] = useState<View>("rules");
+  const [view, setView] = useState<View>(initialView);
   const [cursor, setCursor] = useState("");
   const [editor, setEditor] = useState<Editor>();
   const [operation, setOperation] = useState<AlertAction>();

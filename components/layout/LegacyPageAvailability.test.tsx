@@ -79,7 +79,7 @@ describe("hosted page availability", () => {
       "/dashboard/integrations/notifications",
       "/dashboard/monitoring/alerts/legacy",
       "/dashboard/monitoring/metrics",
-      "/dashboard/notifications",
+      "/dashboard/notifications/legacy",
     ]) {
       route.pathname = pathname;
       route.workspaceId = null;
@@ -111,6 +111,8 @@ describe("hosted page availability", () => {
       ["/dashboard/integrations/plugins", null],
       ["/dashboard/monitoring/alerts", null],
       ["/dashboard/monitoring/alerts", "workspace"],
+      ["/dashboard/notifications", null],
+      ["/dashboard/notifications", "workspace"],
     ]) {
       route.pathname = pathname!;
       route.workspaceId = workspaceId;

@@ -1,6 +1,5 @@
 "use client";
 
-import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
   DropdownMenu,
@@ -12,9 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import {
-  Bell,
   Search,
   Settings,
   LogOut,
@@ -28,49 +25,17 @@ import {
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { useAuthStore } from "@/stores/AuthStore";
-import { useNotificationStore } from "@/stores/NotificationStore";
-import { useNotificationSSE } from "@/hooks/useNotificationSSE";
+import { WorkspaceInboxBell } from "@/components/notification/WorkspaceInboxBell";
 import { useTheme } from "next-themes";
-import { useLegacySurfaceAvailability } from "@/lib/runtime-capabilities";
-
-function timeAgo(dateStr: string): string {
-  const now = Date.now();
-  const then = new Date(dateStr).getTime();
-  const seconds = Math.floor((now - then) / 1000);
-
-  if (seconds < 60) return "just now";
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d ago`;
-  return new Date(dateStr).toLocaleDateString();
-}
 
 interface TopBarProps {
   onOpenCommandPalette?: () => void;
 }
 
 export function TopBar({ onOpenCommandPalette }: TopBarProps) {
-  const notificationAccess = useLegacySurfaceAvailability("user-notifications");
   const router = useRouter();
   const { user, removeAuthDetails } = useAuthStore();
   const { theme, setTheme } = useTheme();
-  const {
-    notifications,
-    unreadCount,
-    fetchNotifications,
-    markAsRead,
-    markAllAsRead,
-  } = useNotificationStore();
-
-  useNotificationSSE(notificationAccess.available);
-
-  useEffect(() => {
-    if (!notificationAccess.available) return;
-    fetchNotifications(5);
-  }, [fetchNotifications, notificationAccess.available]);
 
   return (
     <header className="sticky top-0 z-40 flex items-center justify-between border-b border-border bg-background px-6 py-[14px]">
@@ -121,91 +86,7 @@ export function TopBar({ onOpenCommandPalette }: TopBarProps) {
           )}
         </Button>
 
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="relative"
-              disabled={!notificationAccess.available}
-              title={notificationAccess.message}
-              aria-label="Notifications"
-            >
-              <Bell className="h-5 w-5" />
-              {notificationAccess.available && unreadCount > 0 && (
-                <Badge
-                  variant="destructive"
-                  className="absolute -right-1 -top-1 h-5 w-5 rounded-full p-0 text-xs"
-                >
-                  {unreadCount}
-                </Badge>
-              )}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-80">
-            <DropdownMenuLabel className="flex items-center justify-between">
-              <span>Notifications</span>
-              {unreadCount > 0 && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-auto p-0 text-xs"
-                  onClick={e => {
-                    e.preventDefault();
-                    markAllAsRead();
-                  }}
-                >
-                  Mark all as read
-                </Button>
-              )}
-            </DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            {notifications.length === 0 ? (
-              <div className="px-3 py-6 text-center text-sm text-muted-foreground">
-                No notifications
-              </div>
-            ) : (
-              notifications.map(notification => (
-                <DropdownMenuItem
-                  key={notification.id}
-                  className="flex items-start gap-2 p-3 cursor-pointer"
-                  onClick={() => {
-                    if (!notification.read) {
-                      markAsRead(notification.id);
-                    }
-                    if (notification.link) {
-                      router.push(notification.link);
-                    }
-                  }}
-                >
-                  <div className="flex-1">
-                    <p
-                      className={`text-sm ${!notification.read ? "font-medium" : ""}`}
-                    >
-                      {notification.title}
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {notification.message}
-                    </p>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      {timeAgo(notification.createdAt)}
-                    </p>
-                  </div>
-                  {!notification.read && (
-                    <div className="mt-1 h-2 w-2 shrink-0 rounded-full bg-primary" />
-                  )}
-                </DropdownMenuItem>
-              ))
-            )}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="justify-center cursor-pointer"
-              onClick={() => router.push("/dashboard/notifications")}
-            >
-              View all notifications
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <WorkspaceInboxBell />
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>

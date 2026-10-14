@@ -19,7 +19,10 @@ export function legacyPageSurface(
   if (section === "clusters") return "clusters";
   if (section === "resources") return "resources";
   if (section === "build") return "builds";
-  if (section === "notifications") return "user-notifications";
+  if (section === "notifications")
+    return pathname === "/dashboard/notifications"
+      ? undefined
+      : "user-notifications";
   if (section === "monitoring") {
     if (pathname === "/dashboard/monitoring/alerts") return undefined;
     return pathname.split("/")[3] === "alerts" ? "alerts" : "metrics";
