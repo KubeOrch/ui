@@ -1,5 +1,3 @@
-import api from "@/lib/api";
-
 export type PluginCategory =
   | "virtualization"
   | "networking"
@@ -51,42 +49,3 @@ export interface Plugin {
   createdAt: string;
   updatedAt: string;
 }
-
-export interface PluginWithStatus extends Plugin {
-  enabled: boolean;
-  enabledAt?: string;
-}
-
-class PluginService {
-  async listPlugins(): Promise<{ plugins: PluginWithStatus[] }> {
-    const response = await api.get("/plugins");
-    return response.data;
-  }
-
-  async getPlugin(id: string): Promise<{ plugin: Plugin; enabled: boolean }> {
-    const response = await api.get(`/plugins/${id}`);
-    return response.data;
-  }
-
-  async getEnabledPlugins(): Promise<{ plugins: Plugin[] }> {
-    const response = await api.get("/plugins/enabled");
-    return response.data;
-  }
-
-  async enablePlugin(id: string): Promise<{ message: string }> {
-    const response = await api.post(`/plugins/${id}/enable`);
-    return response.data;
-  }
-
-  async disablePlugin(id: string): Promise<{ message: string }> {
-    const response = await api.post(`/plugins/${id}/disable`);
-    return response.data;
-  }
-
-  async getCategories(): Promise<{ categories: PluginCategory[] }> {
-    const response = await api.get("/plugins/categories");
-    return response.data;
-  }
-}
-
-export const pluginService = new PluginService();

@@ -2252,6 +2252,7 @@ function WorkflowCanvasContent({
       )}
 
       <CommandPalette
+        workspaceId={workflow?.workspace_id || null}
         isOpen={commandPaletteOpen}
         onClose={handleCommandPaletteClose}
         onSelectTemplate={handleSelectTemplate}

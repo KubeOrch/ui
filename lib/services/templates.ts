@@ -31,12 +31,27 @@ export interface TemplateMetadata {
 }
 
 export interface GetTemplatesResponse {
+  workspaceId?: string;
   templates: TemplateMetadata[];
 }
 
 // Get all available component templates
-export async function getAvailableTemplates(): Promise<TemplateMetadata[]> {
-  const response = await api.get<GetTemplatesResponse>("/templates");
+export async function getAvailableTemplates(
+  workspaceId: string | null = null,
+  signal?: AbortSignal
+): Promise<TemplateMetadata[]> {
+  const response = await api.get<GetTemplatesResponse>(
+    workspaceId
+      ? `/workspaces/${encodeURIComponent(workspaceId)}/templates`
+      : "/templates",
+    { signal }
+  );
+  if (workspaceId && response.data.workspaceId !== workspaceId)
+    throw new Error("Template workspace scope mismatch.");
+  if (!Array.isArray(response.data.templates))
+    throw new Error("Invalid template catalog response.");
+  if (!workspaceId && response.data.templates?.some(item => item.isPlugin))
+    throw new Error("Workspace extensions require an explicit workspace.");
   return response.data.templates || [];
 }
 
