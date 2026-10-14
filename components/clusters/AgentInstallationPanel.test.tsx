@@ -2,11 +2,37 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { AgentInstallationPanel } from "./AgentInstallationPanel";
 import { agentInstallationApi } from "@/lib/agent-installation";
-const state = vi.hoisted(() => ({ role: "owner", workspace: "w", user: "u" }));
+const state = vi.hoisted(() => ({
+  role: "owner",
+  workspace: "w",
+  user: "u",
+  epoch: 0,
+  scope: null as unknown,
+  query: "",
+}));
+vi.mock("next/navigation", () => ({
+  useSearchParams: () => new URLSearchParams(state.query),
+}));
+vi.mock("@/stores/AuthStore", () => ({
+  useAuthStore: (selector: (value: unknown) => unknown) =>
+    selector({
+      user: { id: state.user },
+      isAuthenticated: true,
+      token: "session",
+    }),
+}));
+vi.mock("@/lib/workflow-identity", () => ({
+  useWorkflowIdentityStore: (selector: (value: unknown) => unknown) =>
+    selector({ revision: state.epoch }),
+}));
 vi.mock("@/components/workspace/WorkspaceProvider", () => ({
   useWorkspace: () => ({
     userId: state.user,
-    workspace: { id: state.workspace, role: state.role },
+    workspace: {
+      id: state.workspace,
+      role: state.role,
+      accessScope: state.scope,
+    },
   }),
 }));
 vi.mock("@/lib/services/platform", () => ({
@@ -31,6 +57,9 @@ describe("agent installation", () => {
   beforeEach(() => {
     state.role = "owner";
     state.workspace = "w";
+    state.scope = null;
+    state.epoch = 0;
+    state.query = "";
     vi.clearAllMocks();
   });
   it("permits only owner/admin registration and excludes Secret resources", async () => {
@@ -83,6 +112,22 @@ describe("agent installation", () => {
     view.rerender(<AgentInstallationPanel />);
     expect(
       screen.queryByDisplayValue("show-once-secret")
+    ).not.toBeInTheDocument();
+  });
+  it("fences a workspace URL transition and does not manage restricted owner grants", () => {
+    state.query = "workspaceId=another";
+    const page = render(<AgentInstallationPanel />);
+    expect(
+      screen.queryByRole("button", { name: "Create agent registration" })
+    ).not.toBeInTheDocument();
+    state.query = "workspaceId=w";
+    state.scope = {
+      environments: [{ environmentId: "e", namespaces: ["apps"] }],
+    };
+    page.rerender(<AgentInstallationPanel />);
+    expect(screen.getByText(/Owner or admin role/)).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Create agent registration" })
     ).not.toBeInTheDocument();
   });
 });

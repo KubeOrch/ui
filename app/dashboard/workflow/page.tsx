@@ -64,7 +64,6 @@ import {
   updateWorkflowStatus,
   type Workflow,
 } from "@/lib/services/workflow";
-import { clusterService } from "@/lib/services/cluster";
 
 function WorkflowPage() {
   const router = useRouter();
@@ -110,39 +109,25 @@ function WorkflowPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const checkClustersAndLoadWorkflows = async () => {
+  async function checkClustersAndLoadWorkflows() {
     setLoading(true);
     setCheckingClusters(true);
     setLoadError(null);
-    let hasAnyClusters = false;
     if (workflowWorkspaceId()) {
       setHasClusters(true);
       setCheckingClusters(false);
       await loadWorkflows();
       return;
     }
-    try {
-      // First check if any clusters exist
-      const clusterData = await clusterService.listClusters();
-      hasAnyClusters = clusterData.clusters && clusterData.clusters.length > 0;
-      setHasClusters(hasAnyClusters);
+    setHasClusters(false);
+    setCheckingClusters(false);
+    setLoading(false);
+    setLoadError(
+      "Select a workspace to review workflow drafts. Personal cluster workflows have been retired."
+    );
+  }
 
-      // Only load workflows if clusters exist
-      if (hasAnyClusters) {
-        await loadWorkflows();
-      }
-    } catch (error) {
-      console.error("Failed to check clusters:", error);
-      setLoadError("Unable to load clusters. Check your connection and retry.");
-    } finally {
-      setCheckingClusters(false);
-      if (!hasAnyClusters) {
-        setLoading(false);
-      }
-    }
-  };
-
-  const loadWorkflows = async () => {
+  async function loadWorkflows() {
     setLoading(true);
     setLoadError(null);
     try {
@@ -155,7 +140,7 @@ function WorkflowPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }
 
   const handleArchive = (id: string, name: string) => {
     setArchiveDialog({ open: true, id, name });

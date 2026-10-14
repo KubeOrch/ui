@@ -68,6 +68,28 @@ export function LegacyPageAvailability({
           <Button asChild variant="outline">
             <Link href="/dashboard/applications">Open applications</Link>
           </Button>
+          <Button asChild variant="outline">
+            <Link
+              href={
+                params.get("workspaceId")
+                  ? `/dashboard/direct-clusters?workspaceId=${encodeURIComponent(params.get("workspaceId")!)}`
+                  : "/dashboard/direct-clusters"
+              }
+            >
+              Open direct connections
+            </Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link
+              href={
+                params.get("workspaceId")
+                  ? `/dashboard/inventory?workspaceId=${encodeURIComponent(params.get("workspaceId")!)}`
+                  : "/dashboard/inventory"
+              }
+            >
+              Open Observe inventory
+            </Link>
+          </Button>
         </div>
       </PageContainer>
     </AppLayout>

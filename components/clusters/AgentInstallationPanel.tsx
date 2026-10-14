@@ -20,16 +20,35 @@ import {
 } from "@/lib/agent-installation";
 import { listEnvironments } from "@/lib/services/platform";
 import type { Environment } from "@/lib/types/platform";
+import { useSearchParams } from "next/navigation";
+import { useAuthStore } from "@/stores/AuthStore";
+import { useWorkflowIdentityStore } from "@/lib/workflow-identity";
 
 export function AgentInstallationPanel() {
   const context = useWorkspace();
+  const params = useSearchParams();
+  const account = useAuthStore(state =>
+    state.isAuthenticated && state.token ? state.user?.id : null
+  );
+  const epoch = useWorkflowIdentityStore(state => state.revision);
   const workspace = context?.workspace;
-  if (!workspace) return null;
+  if (
+    !workspace ||
+    !account ||
+    context.userId !== account ||
+    context.loading ||
+    context.error ||
+    (params.get("workspaceId") && params.get("workspaceId") !== workspace.id)
+  )
+    return null;
   return (
     <Installer
-      key={`${context.userId}:${workspace.id}:${workspace.role}`}
+      key={`${account}:${epoch}:${workspace.id}:${workspace.role}:${JSON.stringify(workspace.accessScope || null)}`}
       workspaceId={workspace.id}
-      canManage={workspace.role === "owner" || workspace.role === "admin"}
+      canManage={
+        workspace.accessScope == null &&
+        (workspace.role === "owner" || workspace.role === "admin")
+      }
     />
   );
 }

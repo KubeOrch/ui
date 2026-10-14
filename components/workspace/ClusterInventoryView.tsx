@@ -41,6 +41,8 @@ import {
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
 import { getErrorMessage } from "@/lib/utils/errorHandling";
+import { useAuthStore } from "@/stores/AuthStore";
+import { useWorkflowIdentityStore } from "@/lib/workflow-identity";
 
 function Disconnect({
   cluster,
@@ -115,14 +117,26 @@ function InventoryBody({
   };
 }) {
   const { workspace, userId } = context;
+  const canManage =
+    workspace.accessScope == null &&
+    (workspace.role === "owner" || workspace.role === "admin");
   const scope = `${userId}:${workspace.id}`;
   const params = useSearchParams();
   const router = useRouter();
-  const environmentId = params.get("environmentId") || "";
-  const applicationId = params.get("applicationId") || "";
-  const clusterId = params.get("clusterId") || "";
-  const resourceId = params.get("resourceId") || "";
-  const cursor = params.get("cursor") || "";
+  const routeMatches = params.get("workspaceId") === workspace.id;
+  const environmentId = routeMatches ? params.get("environmentId") || "" : "";
+  const applicationId = routeMatches ? params.get("applicationId") || "" : "";
+  const clusterId = routeMatches ? params.get("clusterId") || "" : "";
+  const resourceId = routeMatches ? params.get("resourceId") || "" : "";
+  const cursor = routeMatches ? params.get("cursor") || "" : "";
+  const sourceAllowed = (source: ObservedCluster) =>
+    source.workspaceId === workspace.id &&
+    (workspace.accessScope == null ||
+      workspace.accessScope.environments.some(
+        item =>
+          item.environmentId === source.environmentId &&
+          item.namespaces.includes(source.namespace)
+      ));
   const readClusters = useCallback(
     () =>
       listObservedClusters(workspace.id, {
@@ -167,7 +181,7 @@ function InventoryBody({
   }
   const cluster = inventory.data?.cluster;
   const authorizedInventory =
-    cluster?.workspaceId === workspace.id && cluster.id === clusterId;
+    cluster && sourceAllowed(cluster) && cluster.id === clusterId;
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
@@ -175,8 +189,8 @@ function InventoryBody({
         Refresh reads the latest received snapshot.
       </p>
       <p className="text-sm text-muted-foreground">
-        Existing Community direct connections cannot be moved into this
-        workspace. Install a scoped Observe Agent to add a source here.
+        Direct connections are managed separately. Install a scoped Observe
+        Agent to add an outbound source here.
       </p>
       <div className="flex gap-3">
         <Button
@@ -189,7 +203,7 @@ function InventoryBody({
         >
           Refresh inventory
         </Button>
-        {(workspace.role === "owner" || workspace.role === "admin") && (
+        {canManage && (
           <Link
             className="text-sm text-primary underline"
             href={`/dashboard/clusters/new?workspaceId=${encodeURIComponent(workspace.id)}`}
@@ -229,37 +243,35 @@ function InventoryBody({
             <ReadState message="No authorized observation sources in this selection." />
           ) : (
             <div className="grid gap-4 md:grid-cols-2">
-              {clusters.data.items
-                .filter(source => source.workspaceId === workspace.id)
-                .map(source => (
-                  <Card key={source.id}>
-                    <CardHeader>
-                      <CardTitle>
-                        <Button
-                          variant="link"
-                          onClick={() =>
-                            navigate({ clusterId: source.id, resourceId: null })
-                          }
-                        >
-                          {source.name}
-                        </Button>
-                      </CardTitle>
-                      <CardDescription>
-                        Namespace: {source.namespace}
-                      </CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-2">
-                      <Badge variant="outline">{source.status}</Badge>
-                      {source.stale && <Badge variant="secondary">Stale</Badge>}
-                      <p className="text-sm">
-                        {source.objectCount} observed namespace resources
-                      </p>
-                      <p className="text-sm text-muted-foreground">
-                        Environment: {source.environmentId}
-                      </p>
-                    </CardContent>
-                  </Card>
-                ))}
+              {clusters.data.items.filter(sourceAllowed).map(source => (
+                <Card key={source.id}>
+                  <CardHeader>
+                    <CardTitle>
+                      <Button
+                        variant="link"
+                        onClick={() =>
+                          navigate({ clusterId: source.id, resourceId: null })
+                        }
+                      >
+                        {source.name}
+                      </Button>
+                    </CardTitle>
+                    <CardDescription>
+                      Namespace: {source.namespace}
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="space-y-2">
+                    <Badge variant="outline">{source.status}</Badge>
+                    {source.stale && <Badge variant="secondary">Stale</Badge>}
+                    <p className="text-sm">
+                      {source.objectCount} observed namespace resources
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      Environment: {source.environmentId}
+                    </p>
+                  </CardContent>
+                </Card>
+              ))}
             </div>
           )}
           <div className="flex gap-2">
@@ -303,19 +315,17 @@ function InventoryBody({
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
-                {cluster.status !== "revoked" &&
-                  (workspace.role === "owner" ||
-                    workspace.role === "admin") && (
-                    <Disconnect
-                      key={`${scope}:${clusterId}`}
-                      cluster={cluster}
-                      workspaceId={workspace.id}
-                      complete={() => {
-                        inventory.retry();
-                        clusters.retry();
-                      }}
-                    />
-                  )}
+                {cluster.status !== "revoked" && canManage && (
+                  <Disconnect
+                    key={`${scope}:${clusterId}`}
+                    cluster={cluster}
+                    workspaceId={workspace.id}
+                    complete={() => {
+                      inventory.retry();
+                      clusters.retry();
+                    }}
+                  />
+                )}
                 {!inventory.data!.items.length ? (
                   <ReadState message="No observed resources in this selection." />
                 ) : (
@@ -381,6 +391,19 @@ function InventoryBody({
 
 export function ClusterInventoryView() {
   const context = useWorkspace();
+  const params = useSearchParams();
+  const account = useAuthStore(state =>
+    state.isAuthenticated && state.token ? state.user?.id : null
+  );
+  const epoch = useWorkflowIdentityStore(state => state.revision);
+  if (!account || (context?.userId && context.userId !== account))
+    return <ReadState message="Verifying the current account..." />;
+  if (
+    params.get("workspaceId") &&
+    context?.workspace &&
+    params.get("workspaceId") !== context.workspace.id
+  )
+    return <ReadState message="Switching workspace..." />;
   const available =
     context?.userId && context.workspace && !context.loading && !context.error;
   return (
@@ -394,7 +417,7 @@ export function ClusterInventoryView() {
     >
       {available ? (
         <InventoryBody
-          key={`${context.userId}:${context.workspace!.id}`}
+          key={`${account}:${epoch}:${context.workspace!.id}:${context.workspace!.role}:${JSON.stringify(context.workspace!.accessScope || null)}`}
           context={
             context as WorkspaceContextValue & {
               workspace: NonNullable<WorkspaceContextValue["workspace"]>;

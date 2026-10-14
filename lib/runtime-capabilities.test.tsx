@@ -12,6 +12,7 @@ import { LegacyPageAvailability } from "@/components/layout/LegacyPageAvailabili
 import {
   RuntimeCapabilitiesProvider,
   useLegacySurfaceAvailability,
+  useDirectClusterAvailability,
 } from "./runtime-capabilities";
 
 const auth = vi.hoisted(() => ({
@@ -53,11 +54,13 @@ function Actions() {
   const builds = useLegacySurfaceAvailability("builds");
   const terminal = useLegacySurfaceAvailability("resources");
   const workflows = useLegacySurfaceAvailability("workflows");
+  const direct = useDirectClusterAvailability();
   return (
     <>
       <button disabled={!builds.available}>Build</button>
       <button disabled={!terminal.available}>Terminal</button>
       <button disabled={!workflows.available}>Run</button>
+      <button disabled={!direct.available}>Direct connection</button>
     </>
   );
 }
@@ -136,6 +139,53 @@ describe("deployment availability", () => {
     );
     await screen.findByRole("alert");
     expect(screen.getByRole("button", { name: "Build" })).toBeDisabled();
+  });
+  it.each([
+    ["hosted", true, false],
+    ["community", undefined, false],
+    ["community", false, false],
+    ["community", true, true],
+  ])(
+    "requires the explicit Community direct connection capability",
+    async (deploymentMode, workspaceDirectClustersAvailable, expected) => {
+      vi.mocked(api.get).mockResolvedValueOnce({
+        data: {
+          deploymentMode,
+          unavailableLegacySurfaces: [],
+          workspaceDirectClustersAvailable,
+        },
+      });
+      render(
+        <RuntimeCapabilitiesProvider>
+          <Actions />
+        </RuntimeCapabilitiesProvider>
+      );
+      await waitFor(() => expect(api.get).toHaveBeenCalledTimes(1));
+      await act(async () => {});
+      expect(
+        screen
+          .getByRole("button", { name: "Direct connection" })
+          .hasAttribute("disabled")
+      ).toBe(!expected);
+    }
+  );
+  it("fails closed for a malformed explicit direct connection capability", async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({
+      data: {
+        deploymentMode: "community",
+        unavailableLegacySurfaces: [],
+        workspaceDirectClustersAvailable: "true",
+      },
+    });
+    render(
+      <RuntimeCapabilitiesProvider>
+        <Actions />
+      </RuntimeCapabilitiesProvider>
+    );
+    await screen.findByRole("alert");
+    expect(
+      screen.getByRole("button", { name: "Direct connection" })
+    ).toBeDisabled();
   });
   it("preserves Community child state during JWT refresh and discards it on real logout/account changes", async () => {
     function Editor() {
