@@ -469,6 +469,16 @@ function CommandPaletteContent({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!isOpen) return;
+      // Native buttons (including error retry) keep their own activation;
+      // catalog shortcuts apply while typing in the search field.
+      if (
+        e.key !== "Escape" &&
+        ((e.target instanceof Element && e.target.closest("button")) ||
+          unavailable ||
+          loadError ||
+          isLoading)
+      )
+        return;
 
       switch (e.key) {
         case "ArrowDown":
@@ -496,7 +506,16 @@ function CommandPaletteContent({
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, filteredTemplates, selectedIndex, onClose, handleSelectTemplate]);
+  }, [
+    isOpen,
+    filteredTemplates,
+    selectedIndex,
+    onClose,
+    handleSelectTemplate,
+    unavailable,
+    loadError,
+    isLoading,
+  ]);
 
   const getCategoryColor = (category: string) => {
     const colors: Record<string, string> = {

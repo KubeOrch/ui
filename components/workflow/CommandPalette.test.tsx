@@ -1,5 +1,11 @@
 import React from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import CommandPalette from "./CommandPalette";
 import {
@@ -151,7 +157,11 @@ describe("workflow component catalog scope", () => {
     expect(
       screen.queryByText("No components available")
     ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Retry templates" }));
+    const retry = screen.getByRole("button", { name: "Retry templates" });
+    const enter = createEvent.keyDown(retry, { key: "Enter" });
+    fireEvent(retry, enter);
+    expect(enter.defaultPrevented).toBe(false);
+    fireEvent.click(retry);
     await screen.findByText(template.displayName);
   });
 });
