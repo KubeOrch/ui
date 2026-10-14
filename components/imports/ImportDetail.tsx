@@ -153,7 +153,8 @@ function ImportReview({
           <span className="text-sm">Namespace: {job.namespace}</span>
         </div>
         <p className="text-sm break-all">Source SHA-256: {job.sourceSHA256}</p>
-        {job.failureCode && (
+        {job.status === "cancelled" && <p role="status">Import cancelled.</p>}
+        {job.status === "failed" && job.failureCode && (
           <p role="alert">
             Analysis failed: {job.failureCode}. Upload a supported Compose file
             for a new analysis.

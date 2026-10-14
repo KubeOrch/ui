@@ -10,6 +10,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { WorkspaceImportsPanel } from "../WorkspaceImportsPanel";
 import { useAuthStore } from "@/stores/AuthStore";
+import { useWorkflowIdentityStore } from "@/lib/workflow-identity";
 import type { WorkspaceImport } from "@/lib/services/import";
 
 const fixture = vi.hoisted(() => ({
@@ -171,6 +172,155 @@ async function upload(read?: () => Promise<ArrayBuffer>, fileSize = 42) {
 }
 
 describe("workspace Compose imports", () => {
+  it("renders a cancelled job accurately without describing cancellation as analysis failure", async () => {
+    fixture.query += "&importId=import-a";
+    routes(
+      job({
+        status: "cancelled",
+        stage: "cancelled",
+        failureCode: "cancelled",
+        analysis: undefined,
+      })
+    );
+    render(<WorkspaceImportsPanel />);
+    await screen.findByText("Import cancelled.");
+    expect(screen.queryByText(/Analysis failed:/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Create Application draft" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Cancel import" })
+    ).not.toBeInTheDocument();
+  });
+  it("discards pending mutation identity and stale responses when the same account advances its session epoch", async () => {
+    fixture.query += "&importId=import-a";
+    let resolve!: (value: unknown) => void;
+    fixture.post.mockImplementation(
+      () =>
+        new Promise(done => {
+          resolve = done;
+        })
+    );
+    render(<WorkspaceImportsPanel />);
+    await screen.findByLabelText("Application name");
+    await userEvent.type(
+      screen.getByLabelText("Application name"),
+      "Old session draft"
+    );
+    await userEvent.click(screen.getByRole("checkbox"));
+    await userEvent.click(
+      screen.getByRole("button", { name: "Create Application draft" })
+    );
+    await waitFor(() => expect(fixture.post).toHaveBeenCalled());
+    const oldSignal = fixture.post.mock.calls[0][2].signal as AbortSignal;
+    act(() =>
+      useWorkflowIdentityStore.setState(state => ({
+        revision: state.revision + 1,
+      }))
+    );
+    expect(oldSignal.aborted).toBe(true);
+    await screen.findByLabelText("Application name");
+    expect(screen.getByLabelText("Application name")).toHaveValue("");
+    expect(screen.getByRole("checkbox")).not.toBeChecked();
+    await act(async () =>
+      resolve({
+        data: {
+          workspaceId: "workspace-a",
+          import: job({ draftApplicationId: "old-session-application" }),
+          application: {
+            id: "old-session-application",
+            workspaceId: "workspace-a",
+            environmentId: "env-a",
+            status: "draft",
+          },
+        },
+      })
+    );
+    expect(
+      screen.queryByRole("link", { name: "View Application" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Retry same operation" })
+    ).not.toBeInTheDocument();
+    expect(fixture.push).not.toHaveBeenCalled();
+  });
+  it("blocks transient selection and URL mismatch, aborts the retired detail and then reads only the new workspace list", async () => {
+    fixture.query += "&importId=import-a&cursor=cursor-a";
+    let resolve!: (value: unknown) => void;
+    const initialRoutes = fixture.get.getMockImplementation()!;
+    fixture.get.mockImplementation((path: string, options: unknown) =>
+      path.endsWith("/import-a")
+        ? new Promise(done => {
+            resolve = done;
+          })
+        : initialRoutes(path, options)
+    );
+    const view = render(<WorkspaceImportsPanel />);
+    await waitFor(() =>
+      expect(
+        fixture.get.mock.calls.some(
+          call => call[0] === "/workspaces/workspace-a/imports/import-a"
+        )
+      ).toBe(true)
+    );
+    const oldDetail = fixture.get.mock.calls.find(
+      call => call[0] === "/workspaces/workspace-a/imports/import-a"
+    )!;
+    fixture.workspace = {
+      ...fixture.workspace,
+      id: "workspace-b",
+      name: "Workspace B",
+    };
+    view.rerender(<WorkspaceImportsPanel />);
+    expect((oldDetail[1].signal as AbortSignal).aborted).toBe(true);
+    expect(screen.getByText("Switching workspace...")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Upload Compose file" })
+    ).not.toBeInTheDocument();
+    expect(
+      fixture.get.mock.calls.some(call =>
+        call[0].startsWith("/workspaces/workspace-b/")
+      )
+    ).toBe(false);
+    await act(async () =>
+      resolve({ data: { workspaceId: "workspace-a", import: job() } })
+    );
+    expect(screen.queryByText("Image: nginx:stable")).not.toBeInTheDocument();
+    fixture.query = "workspaceId=workspace-b";
+    view.rerender(<WorkspaceImportsPanel />);
+    await screen.findByText(
+      "No imports are available in your current workspace scope."
+    );
+    const newRequests = fixture.get.mock.calls.filter(call =>
+      call[0].startsWith("/workspaces/workspace-b/")
+    );
+    expect(newRequests.map(call => call[0])).toEqual([
+      "/workspaces/workspace-b/imports",
+    ]);
+    expect(newRequests[0][1].params).toEqual({ limit: 25 });
+  });
+  it("ignores unqualified detail and cursor identities and clears stale workspace context on account change", async () => {
+    fixture.query = "importId=import-a&cursor=cursor-a";
+    const view = render(<WorkspaceImportsPanel />);
+    await screen.findByRole("button", { name: "compose.yaml" });
+    expect(fixture.get.mock.calls.map(call => call[0])).toEqual([
+      "/workspaces/workspace-a/imports",
+    ]);
+    expect(fixture.get.mock.calls[0][1].params).toEqual({ limit: 25 });
+    act(() =>
+      useAuthStore.setState({
+        user: { id: "user-b", email: "second@example.invalid", name: "Second" },
+      })
+    );
+    view.rerender(<WorkspaceImportsPanel />);
+    expect(
+      screen.getByText("Verifying the current account...")
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Upload Compose file" })
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("compose.yaml")).not.toBeInTheDocument();
+  });
   it("preserves valid UTF-8 bytes including a BOM instead of silently normalizing the source", async () => {
     const text = "\uFEFFservices:\n  web:\n    image: nginx:stable\n";
     fixture.post.mockResolvedValue({

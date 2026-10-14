@@ -3,6 +3,7 @@ import { useCallback, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useWorkspace } from "@/components/workspace/WorkspaceProvider";
 import { useAuthStore } from "@/stores/AuthStore";
+import { useWorkflowIdentityStore } from "@/lib/workflow-identity";
 import {
   ReadState,
   WorkspaceReadState,
@@ -24,11 +25,14 @@ import { ImportDetail } from "./ImportDetail";
 
 export function WorkspaceImportsPanel() {
   const context = useWorkspace();
-  const authenticated = useAuthStore(
-    state => state.isAuthenticated && !!state.token
+  const params = useSearchParams();
+  const accountId = useAuthStore(state =>
+    state.isAuthenticated && state.token ? state.user?.id || null : null
   );
+  const identityRevision = useWorkflowIdentityStore(state => state.revision);
+  if (!accountId || (context?.userId && context.userId !== accountId))
+    return <ReadState message="Verifying the current account..." />;
   if (
-    !authenticated ||
     !context?.userId ||
     !context.workspace ||
     context.loading ||
@@ -36,9 +40,12 @@ export function WorkspaceImportsPanel() {
   )
     return <WorkspaceReadState context={context} />;
   const workspace = context.workspace;
+  const requestedWorkspace = params.get("workspaceId");
+  if (requestedWorkspace && requestedWorkspace !== workspace.id)
+    return <ReadState message="Switching workspace..." />;
   return (
     <ImportManager
-      key={`${context.userId}:${workspace.id}:${workspace.role}:${JSON.stringify(workspace.accessScope || null)}`}
+      key={`${context.userId}:${identityRevision}:${workspace.id}:${workspace.role}:${JSON.stringify(workspace.accessScope || null)}`}
       workspace={workspace}
       refreshMembership={context.retry}
     />
@@ -53,8 +60,11 @@ function ImportManager({
 }) {
   const router = useRouter();
   const params = useSearchParams();
-  const cursor = params.get("cursor") || "";
-  const id = params.get("importId") || "";
+  // Selection and router transitions can settle in separate renders. A detail
+  // ID or cursor belongs only to the explicit workspace in that same URL.
+  const routeMatches = params.get("workspaceId") === workspace.id;
+  const cursor = routeMatches ? params.get("cursor") || "" : "";
+  const id = routeMatches ? params.get("importId") || "" : "";
   const canWrite =
     (workspace.role === "owner" || workspace.role === "admin") &&
     workspace.accessScope == null;
