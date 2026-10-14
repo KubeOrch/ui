@@ -244,7 +244,7 @@ function ImportReview({
                     id="import-application-name"
                     value={name}
                     onChange={event => setName(event.target.value)}
-                    maxLength={200}
+                    maxLength={100}
                     required
                     disabled={locked}
                   />
@@ -257,7 +257,7 @@ function ImportReview({
                     id="import-application-description"
                     value={description}
                     onChange={event => setDescription(event.target.value)}
-                    maxLength={2000}
+                    maxLength={1000}
                     disabled={locked}
                   />
                 </div>

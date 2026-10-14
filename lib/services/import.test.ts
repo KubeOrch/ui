@@ -4,6 +4,7 @@ import {
   createImportDraft,
   getImport,
   listImports,
+  listImportEnvironments,
   listLegacyImports,
   startImport,
   type WorkspaceImport,
@@ -28,6 +29,22 @@ const job: WorkspaceImport = {
 };
 beforeEach(() => vi.clearAllMocks());
 describe("scoped import response verification", () => {
+  it.each([
+    { hasMore: true, nextCursor: null },
+    { hasMore: true, nextCursor: "" },
+    { hasMore: false, nextCursor: "unexpected" },
+    { hasMore: false },
+    { hasMore: "true", nextCursor: "cursor" },
+  ])(
+    "rejects malformed bounded pagination for jobs and environments",
+    async pageInfo => {
+      api.get.mockResolvedValue({
+        data: { workspaceId: "workspace", items: [], pageInfo },
+      });
+      await expect(listImports("workspace", "")).rejects.toThrow();
+      await expect(listImportEnvironments("workspace", "")).rejects.toThrow();
+    }
+  );
   it.each([
     { workspaceId: "foreign", import: job },
     { workspaceId: "workspace", import: { ...job, workspaceId: "foreign" } },

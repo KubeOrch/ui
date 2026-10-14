@@ -93,6 +93,17 @@ const statuses: ImportStatus[] = [
   "failed",
   "cancelled",
 ];
+function checkedPageInfo(page: ImportPage["pageInfo"] | undefined) {
+  return (
+    !!page &&
+    typeof page.hasMore === "boolean" &&
+    (page.hasMore
+      ? typeof page.nextCursor === "string" &&
+        page.nextCursor.length > 0 &&
+        page.nextCursor.length <= 4096
+      : page.nextCursor === null)
+  );
+}
 
 function checkedJob(
   job: WorkspaceImport,
@@ -199,8 +210,7 @@ export async function listImports(
     data.workspaceId !== workspaceId ||
     !Array.isArray(data.items) ||
     data.items.length > 25 ||
-    !data.pageInfo ||
-    typeof data.pageInfo.hasMore !== "boolean"
+    !checkedPageInfo(data.pageInfo)
   )
     throw new Error("Import list could not be verified.");
   data.items.forEach(job => checkedJob(job, workspaceId));
@@ -334,7 +344,8 @@ export async function listImportEnvironments(
   if (
     !data ||
     !Array.isArray(data.items) ||
-    !data.pageInfo ||
+    data.items.length > 25 ||
+    !checkedPageInfo(data.pageInfo) ||
     data.items.some(item => item.workspaceId !== workspaceId)
   )
     throw new Error("Import environments do not match the current workspace.");
