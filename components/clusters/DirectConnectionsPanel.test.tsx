@@ -342,4 +342,57 @@ describe("scoped direct connections", () => {
       expect(screen.queryByText("Connection a")).not.toBeInTheDocument();
     }
   );
+  it.each(["Archive legacy record", "Replace with fresh connection"])(
+    "keeps the reviewed legacy page and record fixed while %s is open",
+    async action => {
+      const second = { ...legacy, id: "legacy-second" };
+      vi.mocked(service.listLegacyDirect).mockImplementation(
+        async (_workspace, _family, cursor) => ({
+          items: [cursor ? second : { ...legacy, id: "legacy-first" }],
+          pageInfo: {
+            hasMore: true,
+            nextCursor: cursor ? "third-page" : "second-page",
+          },
+        })
+      );
+      render(<DirectConnectionsPanel />);
+      fireEvent.click(
+        await screen.findByRole("button", { name: "My legacy connections" })
+      );
+      fireEvent.click(await screen.findByRole("button", { name: "Next page" }));
+      await screen.findByText("Legacy connection: legacy-second");
+      fireEvent.click(screen.getByRole("button", { name: action }));
+      const first = screen.getByRole("button", { name: "First page" });
+      const next = screen.getByRole("button", { name: "Next page" });
+      expect(first).toBeDisabled();
+      expect(next).toBeDisabled();
+      const requests = vi.mocked(service.listLegacyDirect).mock.calls.length;
+      fireEvent.click(first);
+      fireEvent.click(next);
+      expect(service.listLegacyDirect).toHaveBeenCalledTimes(requests);
+      expect(
+        screen.getByText("Legacy connection: legacy-second")
+      ).toBeInTheDocument();
+      if (action === "Archive legacy record") {
+        expect(
+          screen.getByText(
+            "Archive legacy connection record legacy-second permanently. No Kubernetes resource is changed."
+          )
+        ).toBeInTheDocument();
+        fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+        await waitFor(() =>
+          expect(service.archiveLegacyDirect).toHaveBeenCalledWith(
+            "a",
+            "clusters",
+            second,
+            expect.any(String),
+            expect.any(AbortSignal)
+          )
+        );
+      } else
+        expect(
+          screen.getByText(/Legacy record legacy-second will be assigned/)
+        ).toBeInTheDocument();
+    }
+  );
 });

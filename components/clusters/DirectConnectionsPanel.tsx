@@ -377,13 +377,18 @@ function ConnectionManager({
           )}
           <div className="flex gap-3">
             {cursor && (
-              <Button variant="outline" onClick={() => setCursor("")}>
+              <Button
+                variant="outline"
+                disabled={!!editor || !!action}
+                onClick={() => setCursor("")}
+              >
                 First page
               </Button>
             )}
             {legacy.data?.pageInfo.hasMore && (
               <Button
                 variant="outline"
+                disabled={!!editor || !!action}
                 onClick={() => setCursor(legacy.data!.pageInfo.nextCursor!)}
               >
                 Next page
@@ -470,7 +475,7 @@ function ConnectionOperation({
         ) : (
           <p>
             {action.kind === "archive"
-              ? "Archive this legacy metadata record permanently. No Kubernetes resource is changed."
+              ? `Archive legacy ${action.family === "clusters" ? "connection" : "resource"} record ${action.record.id} permanently. No Kubernetes resource is changed.`
               : "Revoke this connection and erase its stored credentials. This cannot be undone; no Kubernetes resource is changed."}
           </p>
         )}
