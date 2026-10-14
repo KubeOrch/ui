@@ -107,6 +107,21 @@ describe("workspace alert transport boundary", () => {
       );
     }
   });
+  it("accepts Kubernetes DNS subdomain object names beyond generic identifier lengths", async () => {
+    const objectName = Array.from({ length: 3 }, () => "a".repeat(63)).join(
+      "."
+    );
+    transport.get.mockResolvedValueOnce(envelope([{ ...event, objectName }]));
+    expect((await listAlertEvents("workspace-1", {})).items[0].objectName).toBe(
+      objectName
+    );
+    transport.get.mockResolvedValueOnce(
+      envelope([{ ...event, objectName: "a".repeat(254) }])
+    );
+    await expect(listAlertEvents("workspace-1", {})).rejects.toThrow(
+      /evidence/
+    );
+  });
   it("rejects cross-workspace envelopes and source filters independently", async () => {
     transport.get.mockResolvedValueOnce({
       data: { ...envelope([rule]).data, workspaceId: "workspace-2" },

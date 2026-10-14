@@ -158,7 +158,9 @@ function checkEvent(
     !revision(item.revision) ||
     !revision(item.ruleRevision) ||
     !id(item.objectUid) ||
-    !id(item.objectName) ||
+    typeof item.objectName !== "string" ||
+    item.objectName.length === 0 ||
+    item.objectName.length > 253 ||
     typeof item.ruleName !== "string" ||
     !["firing", "acknowledged", "resolved"].includes(item.status) ||
     !date(item.observedAt) ||
