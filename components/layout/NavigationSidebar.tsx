@@ -24,9 +24,7 @@ import {
   Layout,
   Package,
   Server,
-  Database,
   Settings,
-  Activity,
   Shield,
   Monitor,
   FolderOpen,
@@ -80,12 +78,20 @@ const navItems = [
     href: "/dashboard/imports",
   },
   {
-    title: "Clusters",
+    title: "Connections",
     icon: Server,
     href: "/dashboard/clusters",
     submenu: [
-      { title: "All Clusters", href: "/dashboard/clusters", icon: Server },
-      { title: "Add Cluster", href: "/dashboard/clusters/new", icon: Package },
+      {
+        title: "Direct connections",
+        href: "/dashboard/direct-clusters",
+        icon: Server,
+      },
+      {
+        title: "Install Observe Agent",
+        href: "/dashboard/clusters/new",
+        icon: Package,
+      },
     ],
   },
   {
@@ -101,11 +107,6 @@ const navItems = [
         icon: Layout,
       },
     ],
-  },
-  {
-    title: "Resources",
-    icon: Database,
-    href: "/dashboard/resources",
   },
   {
     title: "Integrations",
@@ -137,13 +138,8 @@ const navItems = [
   {
     title: "Monitoring",
     icon: Monitor,
-    href: "/dashboard/monitoring/metrics",
+    href: "/dashboard/monitoring/alerts",
     submenu: [
-      {
-        title: "Metrics",
-        href: "/dashboard/monitoring/metrics",
-        icon: Activity,
-      },
       { title: "Alerts", href: "/dashboard/monitoring/alerts", icon: Shield },
     ],
   },
@@ -215,6 +211,11 @@ export function NavigationSidebar() {
                                         "/dashboard/integrations/notifications",
                                         "/dashboard/integrations/registries",
                                         "/dashboard/integrations/connections",
+                                        "/dashboard/direct-clusters",
+                                        "/dashboard/clusters/new",
+                                        "/dashboard/workflow",
+                                        "/dashboard/workflow/new",
+                                        "/dashboard/monitoring/alerts",
                                       ].includes(subitem.href)
                                         ? `${subitem.href}?workspaceId=${encodeURIComponent(workspace.id)}`
                                         : subitem.href

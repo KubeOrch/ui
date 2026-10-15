@@ -10,6 +10,7 @@ export interface RuntimeCapabilities {
   deploymentMode: "community" | "hosted";
   unavailableLegacySurfaces: string[];
   workspaceBuildsAvailable?: boolean;
+  workspaceDirectClustersAvailable?: boolean;
 }
 
 const RuntimeCapabilitiesContext = createContext<{
@@ -25,7 +26,9 @@ async function readRuntimeCapabilities(): Promise<RuntimeCapabilities> {
     !Array.isArray(data.unavailableLegacySurfaces) ||
     !data.unavailableLegacySurfaces.every(value => typeof value === "string") ||
     (data.workspaceBuildsAvailable !== undefined &&
-      typeof data.workspaceBuildsAvailable !== "boolean")
+      typeof data.workspaceBuildsAvailable !== "boolean") ||
+    (data.workspaceDirectClustersAvailable !== undefined &&
+      typeof data.workspaceDirectClustersAvailable !== "boolean")
   ) {
     throw new Error("Runtime availability could not be verified.");
   }
@@ -110,4 +113,20 @@ export function useLegacySurfaceAvailability(surface: string) {
         ? "Runtime availability could not be verified. Retry from the message above."
         : "Checking runtime availability...";
   return { available, message };
+}
+
+export function useDirectClusterAvailability() {
+  const { data, error } = useContext(RuntimeCapabilitiesContext);
+  return {
+    available:
+      data?.deploymentMode === "community" &&
+      data.workspaceDirectClustersAvailable === true,
+    message: !data
+      ? error
+        ? "Direct connection availability could not be verified."
+        : "Checking direct connection availability..."
+      : data.deploymentMode === "hosted"
+        ? "Direct connections are unavailable in hosted mode. Use an outbound Observe Agent."
+        : "Direct connections are disabled. Ask the instance administrator to configure approved Kubernetes endpoints.",
+  };
 }

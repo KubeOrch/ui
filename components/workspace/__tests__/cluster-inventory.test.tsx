@@ -14,6 +14,20 @@ const state = vi.hoisted(() => ({
   context: null as any,
   query: "workspaceId=a&clusterId=source-a",
   push: vi.fn(),
+  account: "user" as string | null,
+  epoch: 0,
+}));
+vi.mock("@/stores/AuthStore", () => ({
+  useAuthStore: (selector: (value: unknown) => unknown) =>
+    selector({
+      user: { id: state.account },
+      isAuthenticated: !!state.account,
+      token: state.account ? "session" : null,
+    }),
+}));
+vi.mock("@/lib/workflow-identity", () => ({
+  useWorkflowIdentityStore: (selector: (value: unknown) => unknown) =>
+    selector({ revision: state.epoch }),
 }));
 vi.mock("../WorkspaceProvider", () => ({ useWorkspace: () => state.context }));
 vi.mock("next/navigation", () => ({
@@ -63,6 +77,8 @@ function context(id = "a", role = "owner") {
 beforeEach(() => {
   vi.clearAllMocks();
   state.context = context();
+  state.account = "user";
+  state.epoch = 0;
   state.query = "workspaceId=a&clusterId=source-a";
   vi.mocked(inventory.listObservedClusters).mockImplementation(
     async workspace => ({
@@ -184,6 +200,31 @@ describe("workspace Observe inventory", () => {
     expect(screen.queryByText("checkout")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Disconnect source" })
+    ).not.toBeInTheDocument();
+  });
+
+  it("does not send old URL source IDs to a workspace selected before navigation completes", async () => {
+    state.context = context("b");
+    render(<ClusterInventoryView />);
+    expect(screen.getByText("Switching workspace...")).toBeInTheDocument();
+    expect(inventory.listObservedClusters).not.toHaveBeenCalled();
+    expect(inventory.getObservedInventory).not.toHaveBeenCalled();
+  });
+
+  it("clears inventory on same-account session epoch change and hides restricted management", async () => {
+    const page = render(<ClusterInventoryView />);
+    await screen.findByText("checkout");
+    state.epoch++;
+    state.context.workspace.accessScope = {
+      environments: [{ environmentId: "environment-a", namespaces: ["other"] }],
+    };
+    page.rerender(<ClusterInventoryView />);
+    expect(screen.queryByText("checkout")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Disconnect source" })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Install Observe Agent" })
     ).not.toBeInTheDocument();
   });
 });
