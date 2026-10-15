@@ -1,16 +1,7 @@
 "use client";
 
 import React from "react";
-import {
-  RotateCcw,
-  Clock,
-  Zap,
-  User,
-  CheckCircle2,
-  XCircle,
-  Loader2,
-  Eye,
-} from "lucide-react";
+import { RotateCcw, Clock, User, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type { WorkflowVersion } from "@/lib/services/workflow";
@@ -22,19 +13,6 @@ interface VersionItemProps {
   latestVersion: number;
   onRestore: () => void;
   onCompare: () => void;
-}
-
-function RunStatusIcon({ status }: { status?: string }) {
-  switch (status) {
-    case "completed":
-      return <CheckCircle2 className="h-3.5 w-3.5 text-green-500" />;
-    case "failed":
-      return <XCircle className="h-3.5 w-3.5 text-red-500" />;
-    case "running":
-      return <Loader2 className="h-3.5 w-3.5 text-blue-500 animate-spin" />;
-    default:
-      return null;
-  }
 }
 
 export default function VersionItem({
@@ -69,7 +47,6 @@ export default function VersionItem({
       {/* Header row */}
       <div className="flex items-center justify-between mb-1">
         <div className="flex items-center gap-2">
-          <RunStatusIcon status={version.run_status} />
           <span className="font-medium text-sm">v{version.version}</span>
           {isCurrent && (
             <Badge variant="default" className="text-[10px] px-1.5 py-0">
@@ -123,17 +100,7 @@ export default function VersionItem({
           {formatDate(version.created_at)}
         </span>
         <span className="flex items-center gap-1">
-          {version.is_automatic ? (
-            <>
-              <Zap className="h-3 w-3" />
-              Auto
-            </>
-          ) : (
-            <>
-              <User className="h-3 w-3" />
-              Manual
-            </>
-          )}
+          <User className="h-3 w-3" /> Definition version
         </span>
         <span>{nodeCount} nodes</span>
         {version.restored_from && (

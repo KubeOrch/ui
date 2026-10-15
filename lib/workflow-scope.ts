@@ -1,5 +1,4 @@
-// Workflow selection is explicit in navigation. Merely visiting Applications
-// and auto-selecting a workspace must not hide an existing Community workflow.
+// Workflow authority always comes from explicit navigation.
 export function workflowWorkspaceId(): string | null {
   if (typeof window === "undefined") return null;
   return new URLSearchParams(window.location.search).get("workspaceId") || null;
@@ -7,9 +6,9 @@ export function workflowWorkspaceId(): string | null {
 
 export function workflowCollectionPath(): string {
   const workspaceId = workflowWorkspaceId();
-  return workspaceId
-    ? `/workspaces/${encodeURIComponent(workspaceId)}/workflows`
-    : "/workflows";
+  if (!workspaceId)
+    throw new Error("Select a workspace to review workflow definitions.");
+  return `/workspaces/${encodeURIComponent(workspaceId)}/workflows`;
 }
 
 export function workflowHref(href: string): string {

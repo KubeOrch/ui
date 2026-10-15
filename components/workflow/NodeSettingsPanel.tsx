@@ -353,7 +353,7 @@ export default function NodeSettingsPanel({
 
     // Default: text
     return (
-      <DisabledInputWrapper disabled={!editable}>
+      <DisabledInputWrapper disabled={!editable || field.field === "namespace"}>
         <Input
           id={field.id}
           className="mt-1.5"
@@ -362,7 +362,7 @@ export default function NodeSettingsPanel({
           onChange={e =>
             field.field && handleFieldUpdate(field.field, e.target.value)
           }
-          disabled={!editable}
+          disabled={!editable || field.field === "namespace"}
         />
       </DisabledInputWrapper>
     );

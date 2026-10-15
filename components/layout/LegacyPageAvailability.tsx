@@ -15,7 +15,7 @@ export function legacyPageSurface(
   if (pathname === "/dashboard" || pathname === "/dashboard/")
     return "dashboard";
   const section = pathname.split("/")[2];
-  if (section === "workflow") return workspaceId ? undefined : "workflows";
+  if (section === "workflow") return undefined;
   if (section === "clusters") return "clusters";
   if (section === "resources") return "resources";
   if (section === "build") return "builds";

@@ -1,521 +1,225 @@
 "use client";
+import { useCallback, useState } from "react";
+import { useRouter } from "next/navigation";
 import { WorkflowContextControls } from "@/components/workflow/WorkflowContextControls";
 import { WorkflowScopeBoundary } from "@/components/workflow/WorkflowScopeBoundary";
 import { workflowHref, workflowWorkspaceId } from "@/lib/workflow-scope";
-
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-import { AppLayout } from "@/components/layout/AppLayout";
-import { PageContainer } from "@/components/layout/PageContainer";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import {
-  Plus,
-  GitBranch,
-  MoreVertical,
-  Edit,
-  Copy,
-  Trash2,
-  Play,
-  Archive,
-  Clock,
-  CheckCircle,
-  XCircle,
-  Server,
-} from "lucide-react";
-import { toast } from "sonner";
+import { useWorkflowAuthority } from "@/lib/workflow-authority";
+import { useDirectRead } from "@/lib/hooks/useDirectRequest";
+import { useWorkflowMutation } from "@/lib/hooks/useWorkflowMutation";
 import {
   listWorkflows,
   cloneWorkflow,
   updateWorkflowStatus,
-  type Workflow,
+  type WorkflowMetadata,
 } from "@/lib/services/workflow";
+import { AppLayout } from "@/components/layout/AppLayout";
+import { PageContainer } from "@/components/layout/PageContainer";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 
 function WorkflowPage() {
   const router = useRouter();
-  const [workflows, setWorkflows] = useState<Workflow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [hasClusters, setHasClusters] = useState(false);
-  const [workspaceCanWrite, setWorkspaceCanWrite] = useState(
-    !workflowWorkspaceId()
+  const workspace = useWorkflowAuthority(state => state.workspace);
+  const [cursor, setCursor] = useState("");
+  const [action, setAction] = useState<{
+    kind: "clone" | "archive";
+    record: WorkflowMetadata;
+  }>();
+  const [name, setName] = useState("");
+  const mutation = useWorkflowMutation();
+  const read = useCallback(
+    (signal: AbortSignal) => listWorkflows(cursor, signal),
+    [cursor]
   );
-  const [archiveDialog, setArchiveDialog] = useState<{
-    open: boolean;
-    id: string;
-    name: string;
-  }>({ open: false, id: "", name: "" });
-  const [isArchiving, setIsArchiving] = useState(false);
-  const [cloneDialog, setCloneDialog] = useState<{
-    open: boolean;
-    id: string;
-    originalName: string;
-  }>({ open: false, id: "", originalName: "" });
-  const [cloneName, setCloneName] = useState("");
-  const [isCloning, setIsCloning] = useState(false);
-  const [checkingClusters, setCheckingClusters] = useState(true);
-
-  const breadcrumbs = [
-    { label: "Dashboard", href: "/dashboard" },
-    { label: "Workflow Designer" },
-  ];
-
-  const pageActions =
-    hasClusters && workspaceCanWrite ? (
-      <Button
-        onClick={() => router.push(workflowHref("/dashboard/workflow/new"))}
-      >
-        <Plus className="mr-2 h-4 w-4" />
-        New Workflow
-      </Button>
-    ) : null;
-
-  useEffect(() => {
-    checkClustersAndLoadWorkflows();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  async function checkClustersAndLoadWorkflows() {
-    setLoading(true);
-    setCheckingClusters(true);
-    setLoadError(null);
-    if (workflowWorkspaceId()) {
-      setHasClusters(true);
-      setCheckingClusters(false);
-      await loadWorkflows();
-      return;
-    }
-    setHasClusters(false);
-    setCheckingClusters(false);
-    setLoading(false);
-    setLoadError(
-      "Select a workspace to review workflow drafts. Personal cluster workflows have been retired."
-    );
-  }
-
-  async function loadWorkflows() {
-    setLoading(true);
-    setLoadError(null);
+  const page = useDirectRead(
+    workflowWorkspaceId() ? `workflows:${cursor}` : null,
+    read
+  );
+  const canWrite =
+    workspace &&
+    ["owner", "admin", "operator", "member"].includes(workspace.role);
+  async function confirm() {
+    if (!action) return;
+    const captured = action;
     try {
-      const data = await listWorkflows();
-      setWorkflows(data);
-    } catch {
-      setLoadError(
-        "Unable to load workflows. Check your connection and retry."
+      await mutation.run(
+        captured.record.revision,
+        options =>
+          captured.kind === "clone"
+            ? cloneWorkflow(captured.record, name.trim(), options)
+            : updateWorkflowStatus(captured.record, "archived", options),
+        result => {
+          setAction(undefined);
+          page.retry();
+          if (captured.kind === "clone")
+            router.push(
+              workflowHref(
+                `/dashboard/workflow/${encodeURIComponent(result.workflow.id)}`
+              )
+            );
+        }
       );
-    } finally {
-      setLoading(false);
-    }
+    } catch {}
   }
-
-  const handleArchive = (id: string, name: string) => {
-    setArchiveDialog({ open: true, id, name });
-  };
-
-  const confirmArchive = async () => {
-    setIsArchiving(true);
-    try {
-      const result = await updateWorkflowStatus(archiveDialog.id, "archived");
-      if (result.warning) {
-        toast.warning(result.warning);
-      } else {
-        toast.success(
-          workflowWorkspaceId()
-            ? "Workflow archived"
-            : "Workflow archived and K8s resources cleaned up"
-        );
-      }
-      loadWorkflows();
-    } catch {
-      toast.error("Failed to archive workflow");
-    } finally {
-      setIsArchiving(false);
-      setArchiveDialog({ open: false, id: "", name: "" });
-    }
-  };
-
-  const handleClone = (id: string, name: string) => {
-    setCloneDialog({ open: true, id, originalName: name });
-    setCloneName(`${name} (Copy)`);
-  };
-
-  const confirmClone = async () => {
-    if (!cloneName.trim()) {
-      toast.error("Please enter a name for the cloned workflow");
-      return;
-    }
-
-    setIsCloning(true);
-    try {
-      const result = await cloneWorkflow(cloneDialog.id, cloneName);
-      toast.success("Workflow cloned successfully");
-      setCloneDialog({ open: false, id: "", originalName: "" });
-      setCloneName("");
-      router.push(workflowHref(`/dashboard/workflow/${result.id}`));
-    } catch {
-      toast.error("Failed to clone workflow");
-    } finally {
-      setIsCloning(false);
-    }
-  };
-
-  const getStatusBadge = (status: string) => {
-    const variants: Record<
-      string,
-      {
-        variant: "default" | "secondary" | "outline" | "destructive";
-        label: string;
-        icon: typeof Edit;
-      }
-    > = {
-      draft: { variant: "outline", label: "Draft", icon: Edit },
-      published: { variant: "default", label: "Published", icon: CheckCircle },
-      archived: { variant: "secondary", label: "Archived", icon: Archive },
-    };
-    const config = variants[status] || variants.draft;
-    const Icon = config.icon;
-    return (
-      <Badge variant={config.variant} className="gap-1">
-        <Icon className="h-3 w-3" />
-        {config.label}
-      </Badge>
-    );
-  };
-
-  const formatDate = (date: string) => {
-    return new Date(date).toLocaleDateString(undefined, {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  };
-
   return (
     <AppLayout>
       <PageContainer
         title="Workflow Designer"
-        description="Create and manage your deployment workflows"
-        breadcrumbs={breadcrumbs}
-        actions={pageActions}
+        description="Workspace definitions and version history"
+        actions={
+          canWrite ? (
+            <Button
+              disabled={mutation.busy || mutation.uncertain}
+              onClick={() =>
+                router.push(workflowHref("/dashboard/workflow/new"))
+              }
+            >
+              New Workflow
+            </Button>
+          ) : undefined
+        }
       >
-        <WorkflowContextControls
-          reload={loadWorkflows}
-          onWritePermission={setWorkspaceCanWrite}
-        />
-        {loading || checkingClusters ? (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {[1, 2, 3].map(i => (
-              <Skeleton key={i} className="h-48" />
-            ))}
-          </div>
-        ) : loadError ? (
-          <Card>
-            <CardContent className="flex flex-col items-center justify-center py-12 gap-4">
-              <p role="alert">{loadError}</p>
-              <Button onClick={checkClustersAndLoadWorkflows}>Retry</Button>
-            </CardContent>
-          </Card>
-        ) : !hasClusters ? (
-          <Card>
-            <CardContent className="flex flex-col items-center justify-center py-12">
-              <Server className="h-12 w-12 text-muted-foreground mb-4" />
-              <h3 className="text-lg font-semibold mb-2">
-                No clusters configured
-              </h3>
-              <p className="text-muted-foreground mb-4">
-                You need to add a Kubernetes cluster before creating workflows
-              </p>
-              <Button onClick={() => router.push("/dashboard/clusters/new")}>
-                <Plus className="mr-2 h-4 w-4" />
-                Add Cluster
-              </Button>
-            </CardContent>
-          </Card>
-        ) : workflows.length === 0 ? (
-          <Card>
-            <CardContent className="flex flex-col items-center justify-center py-12">
-              <GitBranch className="h-12 w-12 text-muted-foreground mb-4" />
-              <h3 className="text-lg font-semibold mb-2">No workflows yet</h3>
-              <p className="text-muted-foreground mb-4">
-                Create your first workflow to get started
-              </p>
-              <Button
-                disabled={!workspaceCanWrite}
-                onClick={() =>
-                  router.push(workflowHref("/dashboard/workflow/new"))
-                }
-              >
-                <Plus className="mr-2 h-4 w-4" />
-                Create Workflow
-              </Button>
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {workflows.map(workflow => (
-              <Card
-                key={workflow.id}
-                className="hover:shadow-lg transition-shadow cursor-pointer"
-                onClick={() =>
-                  router.push(
-                    workflowHref(`/dashboard/workflow/${workflow.id}`)
-                  )
-                }
-              >
-                <CardHeader>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex-1 min-w-0">
-                      <CardTitle className="text-lg mb-1">
-                        {workflow.name}
-                      </CardTitle>
-                      <CardDescription>
-                        {workflow.description || "\u00A0"}
-                      </CardDescription>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      {getStatusBadge(workflow.status)}
-                      {workflow.status !== "archived" &&
-                        workflow.can_edit !== false && (
-                          <DropdownMenu>
-                            <DropdownMenuTrigger
-                              asChild
-                              onClick={e => e.stopPropagation()}
-                            >
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-6 w-4 cursor-pointer hover:bg-transparent focus:bg-transparent active:bg-transparent"
-                              >
-                                <MoreVertical className="h-4 w-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem
-                                onClick={e => {
-                                  e.stopPropagation();
-                                  router.push(
-                                    workflowHref(
-                                      `/dashboard/workflow/${workflow.id}?settings=open`
-                                    )
-                                  );
-                                }}
-                              >
-                                <Edit className="mr-2 h-4 w-4" />
-                                Edit
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={e => {
-                                  e.stopPropagation();
-                                  handleClone(workflow.id, workflow.name);
-                                }}
-                              >
-                                <Copy className="mr-2 h-4 w-4" />
-                                Clone
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                disabled={!!workflowWorkspaceId()}
-                                onClick={e => {
-                                  e.stopPropagation();
-                                  router.push(
-                                    workflowHref(
-                                      `/dashboard/workflow/${workflow.id}?run=open`
-                                    )
-                                  );
-                                }}
-                              >
-                                <Play className="mr-2 h-4 w-4" />
-                                Run
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                className="text-destructive hover:bg-red-50 focus:bg-red-50 dark:hover:bg-red-950 dark:focus:bg-red-950 hover:text-destructive focus:text-destructive"
-                                onClick={e => {
-                                  e.stopPropagation();
-                                  handleArchive(workflow.id, workflow.name);
-                                }}
-                              >
-                                <Trash2 className="mr-2 h-4 w-4 text-destructive" />
-                                Archive
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        )}
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-2 text-sm text-muted-foreground">
-                    <div className="flex items-center justify-between">
-                      {workflow.cluster_id && (
-                        <div className="flex items-center gap-1">
-                          <span>Cluster</span>
-                          <Server className="h-3 w-3" />
-                          <span className="font-medium">
-                            {workflow.cluster_id}
-                          </span>
-                        </div>
-                      )}
-                      <div className="flex items-center gap-1">
-                        <span>Nodes</span>
-                        <span className="font-medium">
-                          {workflow.nodes?.length || 0}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span>Runs</span>
-                      <div className="flex items-center gap-2">
-                        <span className="font-medium">
-                          {workflow.run_count || 0}
-                        </span>
-                        {workflow.run_count > 0 && (
-                          <div className="flex gap-1">
-                            <CheckCircle className="h-3 w-3 text-green-500" />
-                            <span className="text-xs">
-                              {workflow.success_count || 0}
-                            </span>
-                            <XCircle className="h-3 w-3 text-red-500" />
-                            <span className="text-xs">
-                              {workflow.failure_count || 0}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-1 pt-2 border-t">
-                      <Clock className="h-3 w-3" />
-                      <span className="text-xs">
-                        Updated {formatDate(workflow.updated_at)}
-                      </span>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
+        <WorkflowContextControls reload={page.retry} controller={mutation} />
+        {page.loading && <p role="status">Loading workflow metadata...</p>}
+        {page.error && (
+          <div className="space-y-2">
+            <p role="alert">
+              Unable to verify current workflow metadata. Refresh access and
+              retry.
+            </p>
+            <Button onClick={page.retry}>Retry workflows</Button>
           </div>
         )}
-      </PageContainer>
-
-      {/* Archive Confirmation Dialog */}
-      <AlertDialog
-        open={archiveDialog.open}
-        onOpenChange={open =>
-          !isArchiving && setArchiveDialog(prev => ({ ...prev, open }))
-        }
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Archive Workflow</AlertDialogTitle>
-            <AlertDialogDescription className="text-foreground/80">
-              Are you sure you want to archive &quot;{archiveDialog.name}&quot;?
-              {workflowWorkspaceId()
-                ? "The workspace definition will be archived."
-                : "This will also delete all associated Kubernetes resources (Deployments, Services)."}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={isArchiving}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={confirmArchive}
-              disabled={isArchiving}
-              className="bg-destructive text-white hover:bg-destructive/90"
-            >
-              {isArchiving ? "Archiving..." : "Archive"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-
-      {/* Clone Dialog */}
-      <Dialog
-        open={cloneDialog.open}
-        onOpenChange={open =>
-          !isCloning && setCloneDialog(prev => ({ ...prev, open }))
-        }
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Clone Workflow</DialogTitle>
-            <DialogDescription>
-              Create a copy of &quot;{cloneDialog.originalName}&quot;
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="clone-name">New Workflow Name</Label>
-              <Input
-                id="clone-name"
-                value={cloneName}
-                onChange={e => setCloneName(e.target.value)}
-                placeholder="Enter workflow name"
-                disabled={isCloning}
-                onKeyDown={e => {
-                  if (e.key === "Enter" && !isCloning) {
-                    confirmClone();
+        {page.data?.workflows.length === 0 && (
+          <p>No workflow definitions in the permitted scope.</p>
+        )}
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+          {page.data?.workflows.map(record => (
+            <Card key={record.id}>
+              <CardHeader>
+                <CardTitle>{record.name}</CardTitle>
+                <Badge variant="outline">{record.status}</Badge>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <p className="text-sm text-muted-foreground">
+                  {record.description}
+                </p>
+                <p className="text-sm">
+                  Namespace: {record.namespace}; revision {record.revision};
+                  version {record.current_version}
+                </p>
+                <Button
+                  variant="outline"
+                  onClick={() =>
+                    router.push(
+                      workflowHref(
+                        `/dashboard/workflow/${encodeURIComponent(record.id)}`
+                      )
+                    )
                   }
-                }}
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setCloneDialog({ open: false, id: "", originalName: "" });
-                setCloneName("");
-              }}
-              disabled={isCloning}
-            >
-              Cancel
-            </Button>
-            <Button
-              onClick={confirmClone}
-              disabled={isCloning || !cloneName.trim()}
-            >
-              {isCloning ? "Cloning..." : "Clone Workflow"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+                >
+                  Open definition
+                </Button>
+                {canWrite && (
+                  <Button
+                    variant="outline"
+                    disabled={mutation.busy || mutation.uncertain}
+                    onClick={() => {
+                      setAction({ kind: "clone", record });
+                      setName(`${record.name} (Copy)`);
+                    }}
+                  >
+                    Clone definition
+                  </Button>
+                )}
+                {record.can_edit && (
+                  <Button
+                    variant="outline"
+                    disabled={mutation.busy || mutation.uncertain}
+                    onClick={() => setAction({ kind: "archive", record })}
+                  >
+                    Archive definition
+                  </Button>
+                )}
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+        {page.data?.pageInfo.hasMore && (
+          <Button
+            variant="outline"
+            disabled={mutation.busy || mutation.uncertain}
+            onClick={() => setCursor(page.data!.pageInfo.nextCursor!)}
+          >
+            More workflows
+          </Button>
+        )}
+        {cursor && (
+          <Button variant="outline" onClick={() => setCursor("")}>
+            First workflows
+          </Button>
+        )}
+        {action && (
+          <Card className="mt-4">
+            <CardHeader>
+              <CardTitle>
+                {action.kind === "clone"
+                  ? "Clone definition"
+                  : "Archive definition"}
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {action.kind === "clone" ? (
+                <>
+                  <Label htmlFor="clone-name">Name</Label>
+                  <Input
+                    id="clone-name"
+                    value={name}
+                    maxLength={200}
+                    disabled={mutation.busy || mutation.uncertain}
+                    onChange={event => setName(event.target.value)}
+                  />
+                </>
+              ) : (
+                <p>
+                  Archive {action.record.name}. The permitted definition and
+                  history remain readable; editing stops.
+                </p>
+              )}
+              <Button
+                disabled={
+                  mutation.busy ||
+                  mutation.uncertain ||
+                  (action.kind === "clone" && !name.trim())
+                }
+                onClick={confirm}
+              >
+                Confirm {action.kind}
+              </Button>
+              <Button
+                variant="outline"
+                disabled={mutation.busy || mutation.uncertain}
+                onClick={() => setAction(undefined)}
+              >
+                Cancel
+              </Button>
+            </CardContent>
+          </Card>
+        )}
+        {mutation.error && <p role="alert">{mutation.error}</p>}
+        {mutation.uncertain && (
+          <Button disabled={mutation.busy} onClick={mutation.retry}>
+            Retry exact action
+          </Button>
+        )}
+      </PageContainer>
     </AppLayout>
   );
 }
-
 export default function WorkflowPageBoundary() {
   return <WorkflowScopeBoundary page={WorkflowPage} />;
 }

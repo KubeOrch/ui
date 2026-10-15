@@ -1,100 +1,82 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import WorkflowPage from "../page";
 import { listWorkflows } from "@/lib/services/workflow";
-import { toast } from "sonner";
-import { getWorkspace } from "@/lib/services/platform";
+import { useWorkflowAuthority } from "@/lib/workflow-authority";
 const state = vi.hoisted(() => ({ push: vi.fn() }));
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push: state.push }),
-  useSearchParams: () => new URLSearchParams(),
+vi.mock("next/navigation", () => ({ useRouter: () => state }));
+vi.mock("@/components/workflow/WorkflowScopeBoundary", () => ({
+  WorkflowScopeBoundary: ({ page: Page }: any) => <Page />,
+}));
+vi.mock("@/components/workflow/WorkflowContextControls", () => ({
+  WorkflowContextControls: () => <p>Explicit workspace controls</p>,
 }));
 vi.mock("@/components/layout/AppLayout", () => ({
   AppLayout: ({ children }: any) => <div>{children}</div>,
 }));
 vi.mock("@/components/layout/PageContainer", () => ({
-  PageContainer: ({ children }: any) => <div>{children}</div>,
-}));
-vi.mock("@/components/ui/dropdown-menu", () => ({
-  DropdownMenu: ({ children }: any) => <div>{children}</div>,
-  DropdownMenuContent: ({ children }: any) => <div>{children}</div>,
-  DropdownMenuItem: ({ children, onClick, disabled }: any) => (
-    <button onClick={onClick} disabled={disabled}>
+  PageContainer: ({ children, actions }: any) => (
+    <div>
+      {actions}
       {children}
-    </button>
+    </div>
   ),
-  DropdownMenuTrigger: ({ children }: any) => <div>{children}</div>,
 }));
 vi.mock("@/lib/services/workflow", () => ({
   listWorkflows: vi.fn(),
   cloneWorkflow: vi.fn(),
   updateWorkflowStatus: vi.fn(),
 }));
-vi.mock("@/lib/services/platform", () => ({
-  getWorkspace: vi.fn(),
-  listWorkspaces: vi.fn(),
-}));
-vi.mock("sonner", () => ({
-  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
-}));
+const metadata = {
+  id: "w1",
+  workspace_id: "a",
+  environmentId: "env",
+  namespace: "allowed",
+  revision: 4,
+  name: "Test workflow",
+  status: "draft",
+  can_edit: false,
+  current_version: 2,
+};
 beforeEach(() => {
   vi.clearAllMocks();
-  window.history.replaceState({}, "", "/dashboard/workflow");
-  vi.mocked(getWorkspace).mockResolvedValue({
-    id: "a",
-    name: "Workspace A",
-    role: "viewer",
-  } as any);
-  vi.mocked(listWorkflows).mockResolvedValue([
-    {
-      id: "w1",
-      name: "Test workflow",
-      status: "published",
-      updated_at: "2026-01-01",
-      run_count: 0,
-    },
-  ]);
-});
-describe("workflow list", () => {
-  it("keeps workspace workflow definitions from implicitly running through a direct connection", async () => {
-    window.history.replaceState({}, "", "/dashboard/workflow?workspaceId=a");
-    render(<WorkflowPage />);
-    const run = await screen.findByText("Run");
-    expect(run).toBeDisabled();
-    fireEvent.click(run);
-    expect(state.push).not.toHaveBeenCalledWith(
-      expect.stringContaining("run=open")
-    );
-    expect(toast.info).not.toHaveBeenCalled();
-  });
-  it("shows one retryable workspace workflow error instead of an empty state", async () => {
-    window.history.replaceState({}, "", "/dashboard/workflow?workspaceId=a");
-    vi.mocked(listWorkflows).mockRejectedValueOnce(new Error("offline"));
-    render(<WorkflowPage />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("retry");
-    expect(screen.queryByText("No clusters configured")).toBeNull();
-    expect(screen.queryByText("No workflows yet")).toBeNull();
-    expect(toast.error).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText("Retry"));
-    await screen.findByText("Test workflow");
-    expect(screen.queryByRole("alert")).toBeNull();
-  });
-  it("does not load personal workflows through a retired direct-cluster join", async () => {
-    render(<WorkflowPage />);
-    await screen.findByText(/Personal cluster workflows have been retired/);
-    expect(listWorkflows).not.toHaveBeenCalled();
-  });
-});
-
-it("shows workspace definitions without a legacy cluster query and disables viewer creation", async () => {
   window.history.replaceState({}, "", "/dashboard/workflow?workspaceId=a");
-  vi.mocked(listWorkflows).mockResolvedValue([]);
+  useWorkflowAuthority.setState({
+    workspace: { id: "a", role: "viewer", name: "A" } as any,
+  });
+  vi.mocked(listWorkflows).mockResolvedValue({
+    workflows: [metadata],
+    pageInfo: { nextCursor: null, hasMore: false },
+  } as any);
+});
+it("renders permitted metadata without execution, runtime statistics or viewer mutation controls", async () => {
   render(<WorkflowPage />);
+  await screen.findByText("Test workflow");
+  expect(screen.queryByRole("button", { name: "New Workflow" })).toBeNull();
+  expect(screen.queryByRole("button", { name: /Run/ })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Clone definition" })).toBeNull();
   expect(
-    await screen.findByRole("button", { name: "Create Workflow" })
-  ).toBeDisabled();
-  await screen.findByText(/Workspace A \(viewer\)/);
+    screen.queryByRole("button", { name: "Archive definition" })
+  ).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Open definition" }));
+  expect(state.push).toHaveBeenCalledWith(
+    "/dashboard/workflow/w1?workspaceId=a"
+  );
+});
+it("does not read a personal collection without explicit workspace navigation", async () => {
+  window.history.replaceState({}, "", "/dashboard/workflow");
+  render(<WorkflowPage />);
+  expect(listWorkflows).not.toHaveBeenCalled();
+});
+it("keeps one finite retryable error instead of presenting an empty result", async () => {
+  vi.mocked(listWorkflows).mockRejectedValueOnce(new Error("offline"));
+  render(<WorkflowPage />);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "current workflow metadata"
+  );
   expect(
-    screen.getByRole("button", { name: "Create Workflow" })
-  ).toBeDisabled();
+    screen.queryByText("No workflow definitions in the permitted scope.")
+  ).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Retry workflows" }));
+  await screen.findByText("Test workflow");
 });

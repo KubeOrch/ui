@@ -52,7 +52,7 @@ export function TopBar({ onOpenCommandPalette }: TopBarProps) {
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             type="text"
-            placeholder="Search workflows, deployments, resources..."
+            placeholder="Find a workspace page..."
             className="w-full pl-10 pr-14 cursor-pointer"
             readOnly
           />

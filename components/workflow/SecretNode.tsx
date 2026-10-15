@@ -26,17 +26,8 @@ const generateKeyId = () =>
   `key_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
 const SecretNode = memo(({ data, id }: ReactFlowNodeProps<SecretNodeData>) => {
-  const {
-    updateNodeData,
-    openNodeSettings,
-    editable,
-    secretValues: allSecretValues,
-    setSecretValue,
-    removeSecretKey,
-  } = useWorkflowStore();
-
-  // Get secret values for this node from store (not stored in DB)
-  const secretValues = allSecretValues[id] || {};
+  const { updateNodeData, openNodeSettings, editable, removeSecretKey } =
+    useWorkflowStore();
 
   // Keys from the workflow data - memoized to avoid dependency issues
   const keys = useMemo(() => data.keys || [], [data.keys]);
@@ -50,9 +41,7 @@ const SecretNode = memo(({ data, id }: ReactFlowNodeProps<SecretNodeData>) => {
       ...data,
       keys: [...keys, newEntry],
     } as unknown as WorkflowNodeData);
-    // Initialize empty value in store (keyed by entry.id)
-    setSecretValue(id, newEntry.id, "");
-  }, [data, id, keys, updateNodeData, setSecretValue]);
+  }, [data, id, keys, updateNodeData]);
 
   const handleKeyNameChange = useCallback(
     (entryId: string, newName: string) => {
@@ -66,13 +55,6 @@ const SecretNode = memo(({ data, id }: ReactFlowNodeProps<SecretNodeData>) => {
       // No need to rename in store since we key by entry.id, not name
     },
     [data, id, keys, updateNodeData]
-  );
-
-  const handleValueChange = useCallback(
-    (entryId: string, value: string) => {
-      setSecretValue(id, entryId, value);
-    },
-    [id, setSecretValue]
   );
 
   const handleRemoveKey = useCallback(
@@ -119,7 +101,7 @@ const SecretNode = memo(({ data, id }: ReactFlowNodeProps<SecretNodeData>) => {
               </div>
             </TooltipTrigger>
             <TooltipContent side="top" className="max-w-[200px]">
-              Values are sent directly to K8s. Only key names are stored.
+              Only key names are stored. Values and execution are unavailable.
             </TooltipContent>
           </Tooltip>
           <CompactCardTitle>Secret</CompactCardTitle>
@@ -166,14 +148,6 @@ const SecretNode = memo(({ data, id }: ReactFlowNodeProps<SecretNodeData>) => {
                     onChange={e =>
                       handleKeyNameChange(entry.id, e.target.value)
                     }
-                    disabled={!editable}
-                    className="h-6 text-xs rounded-sm py-0.5 w-24 flex-shrink-0 leading-normal focus-visible:ring-0 focus-visible:ring-offset-0"
-                  />
-                  <Input
-                    type="password"
-                    value={secretValues[entry.id] || ""}
-                    placeholder="value"
-                    onChange={e => handleValueChange(entry.id, e.target.value)}
                     disabled={!editable}
                     className="h-6 text-xs rounded-sm py-0.5 flex-1 leading-normal focus-visible:ring-0 focus-visible:ring-offset-0"
                   />

@@ -1,23 +1,21 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import WorkflowCanvas from "../WorkflowCanvas";
 import { toast } from "sonner";
-import { useLegacySurfaceAvailability } from "@/lib/runtime-capabilities";
 const routing = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useRouter: () => routing,
   useSearchParams: () => new URLSearchParams(),
 }));
-vi.mock("@/lib/runtime-capabilities", () => ({
-  useLegacySurfaceAvailability: vi.fn(() => ({
-    available: true,
-    message: undefined,
-  })),
-}));
 vi.mock("reactflow/dist/style.css", () => ({}));
 vi.mock("reactflow", () => ({
-  default: ({ children }: any) => <div>{children}</div>,
+  default: ({ children, nodes }: any) => (
+    <div>
+      <pre data-testid="canvas-nodes">{JSON.stringify(nodes)}</pre>
+      {children}
+    </div>
+  ),
   ReactFlowProvider: ({ children }: any) => <div>{children}</div>,
   useNodesState: () => {
     const [nodes, setNodes] = React.useState<any[]>([]);
@@ -56,7 +54,26 @@ vi.mock("../WorkflowSettingsPanel", () => ({
     </button>
   ),
 }));
-vi.mock("../CommandPalette", () => ({ default: () => null }));
+vi.mock("../CommandPalette", () => ({
+  default: ({ onSelectTemplate }: any) => (
+    <div>
+      <button
+        onClick={() =>
+          onSelectTemplate({ name: "deployment", id: "deployment" })
+        }
+      >
+        Add deployment fixture
+      </button>
+      <button
+        onClick={() =>
+          onSelectTemplate({ name: "custom", id: "plugin", isPlugin: true })
+        }
+      >
+        Add plugin fixture
+      </button>
+    </div>
+  ),
+}));
 vi.mock("../MiniLogsPanel", () => ({ MiniLogsPanel: () => null }));
 const nodes = [
   {
@@ -69,82 +86,53 @@ const nodes = [
 beforeEach(() => {
   vi.clearAllMocks();
   window.history.replaceState({}, "", "/dashboard/workflow");
-  vi.mocked(useLegacySurfaceAvailability).mockReturnValue({
-    available: true,
-    message: undefined,
-  });
 });
-describe("WorkflowCanvas real execution", () => {
-  it("disables hosted run before invoking the executor", () => {
-    vi.mocked(useLegacySurfaceAvailability).mockReturnValue({
-      available: false,
-      message: "Unavailable in hosted mode",
-    });
-    const onRun = vi.fn();
-    render(<WorkflowCanvas initialNodes={nodes} onRun={onRun} />);
-    const run = screen.getByRole("button", { name: "Run" });
+describe("WorkflowCanvas definition boundary", () => {
+  it("keeps execution unavailable for every current definition", () => {
+    render(<WorkflowCanvas initialNodes={nodes} />);
+    const run = screen.getByRole("button", { name: "Run unavailable" });
     expect(run).toBeDisabled();
     fireEvent.click(run);
-    expect(onRun).not.toHaveBeenCalled();
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Unavailable in hosted mode"
-    );
-  });
-  it("disables execution when no executor is supplied", async () => {
-    render(<WorkflowCanvas initialNodes={nodes} />);
-    const runButton = screen.getByRole("button", { name: "Run" });
-    expect(runButton).toBeDisabled();
-    fireEvent.click(runButton);
-    expect(toast.error).not.toHaveBeenCalled();
     expect(toast.success).not.toHaveBeenCalled();
   });
-  it("passes the current graph to executor and reports a rejection once", async () => {
-    const onRun = vi.fn().mockRejectedValue(new Error("Cluster unavailable"));
-    render(<WorkflowCanvas initialNodes={nodes} onRun={onRun} />);
-    fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledExactlyOnceWith("Cluster unavailable")
-    );
-    expect(onRun).toHaveBeenCalledWith(nodes, []);
-    expect(toast.success).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Run" })).toBeEnabled();
-  });
-  it("supports rerunning published workflows", async () => {
-    const onRun = vi.fn().mockResolvedValue(undefined);
+  it("stamps new built-in nodes with the fixed definition namespace", () => {
     render(
       <WorkflowCanvas
-        workflow={{ status: "published" } as any}
-        editable={false}
-        initialNodes={nodes}
-        onRun={onRun}
+        workflow={
+          {
+            id: "w",
+            workspace_id: "a",
+            namespace: "permitted",
+            status: "draft",
+          } as any
+        }
       />
     );
-    fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    await waitFor(() => expect(onRun).toHaveBeenCalledOnce());
-    expect(toast.success).not.toHaveBeenCalled();
-  });
-  it("does not duplicate the API interceptor authentication toast", async () => {
-    const onRun = vi.fn().mockRejectedValue({ response: { status: 401 } });
-    render(<WorkflowCanvas initialNodes={nodes} onRun={onRun} />);
-    fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    await waitFor(() => expect(onRun).toHaveBeenCalledOnce());
-    expect(toast.error).not.toHaveBeenCalled();
-    expect(toast.success).not.toHaveBeenCalled();
-  });
-  it("disables the run button while execution is pending", async () => {
-    let finish!: () => void;
-    const onRun = vi.fn(
-      () =>
-        new Promise<void>(resolve => {
-          finish = resolve;
-        })
+    fireEvent.click(
+      screen.getByRole("button", { name: "Add deployment fixture" })
     );
-    render(<WorkflowCanvas initialNodes={nodes} onRun={onRun} />);
-    fireEvent.click(screen.getByRole("button", { name: "Run" }));
-    expect(screen.getByRole("button", { name: "Running..." })).toBeDisabled();
-    finish();
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Run" })).toBeEnabled()
+    expect(
+      JSON.parse(screen.getByTestId("canvas-nodes").textContent!)[0].data
+        .namespace
+    ).toBe("permitted");
+  });
+  it("visibly rejects unsupported plugin insertion without silently saving another node", () => {
+    render(
+      <WorkflowCanvas
+        workflow={
+          {
+            id: "w",
+            workspace_id: "a",
+            namespace: "permitted",
+            status: "draft",
+          } as any
+        }
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add plugin fixture" }));
+    expect(screen.getByTestId("canvas-nodes")).toHaveTextContent("[]");
+    expect(toast.error).toHaveBeenCalledWith(
+      expect.stringContaining("cannot be saved")
     );
   });
 });
