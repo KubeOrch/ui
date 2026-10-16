@@ -45,6 +45,9 @@ vi.mock("@/components/layout/PageContainer", () => ({
 vi.mock("@/components/clusters/AgentInstallationPanel", () => ({
   AgentInstallationPanel: () => null,
 }));
+vi.mock("@/components/credentials/CredentialRetirement", () => ({
+  CredentialRetirement: () => <div>Personal credential management retired</div>,
+}));
 vi.mock("@/lib/api", () => ({ default: { get: vi.fn() } }));
 vi.mock("@/stores/AuthStore", () => ({
   useAuthStore: (selector: (state: typeof auth) => unknown) => selector(auth),

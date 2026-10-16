@@ -1,4 +1,5 @@
 import api from "@/lib/api";
+import { listRegistryCredentialsForUse } from "@/lib/services/workspace-registries";
 
 export type BuildStatus =
   | "queued"
@@ -170,16 +171,7 @@ export async function publishBuild(
 export async function listWorkspaceBuildRegistries(
   workspaceId: string
 ): Promise<BuildRegistry[]> {
-  const { data } = await api.get<{ registries: BuildRegistry[] }>(
-    `/workspaces/${encodeURIComponent(workspaceId)}/registries`
-  );
-  if (
-    !data ||
-    !Array.isArray(data.registries) ||
-    data.registries.some(registry => registry.workspaceId !== workspaceId)
-  )
-    throw new Error("Registry connections do not match the current workspace.");
-  return data.registries;
+  return listRegistryCredentialsForUse(workspaceId);
 }
 export async function getBuildPlan(
   workspaceId: string,

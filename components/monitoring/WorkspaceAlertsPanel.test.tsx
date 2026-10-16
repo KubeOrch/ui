@@ -1,4 +1,4 @@
-import {
+﻿import {
   act,
   cleanup,
   fireEvent,
@@ -148,8 +148,10 @@ function routes(currentRule = rule(), currentEvent = event()) {
           objectCount: 1,
         },
       ]);
-    if (path.endsWith("/notification-channels"))
-      return { data: { channels: [] } };
+    if (path.endsWith("/notification-destinations"))
+      return {
+        data: { channels: [], pageInfo: { hasMore: false, nextCursor: null } },
+      };
     throw new Error("Unexpected route");
   });
   fixture.post.mockImplementation(
@@ -205,6 +207,11 @@ function routes(currentRule = rule(), currentEvent = event()) {
   });
 }
 beforeEach(() => {
+  window.history.replaceState(
+    {},
+    "",
+    "/dashboard/monitoring/alerts?workspaceId=workspace-a"
+  );
   vi.resetAllMocks();
   fixture.workspace = { id: "workspace-a", role: "owner", accessScope: null };
   fixture.query = "workspaceId=workspace-a";
@@ -408,14 +415,18 @@ describe("workspace alerts", () => {
     routes(rule({ channels: [{ id: "channel-a", revision: 2 }] }));
     const original = fixture.get.getMockImplementation()!;
     fixture.get.mockImplementation((path: string, options: unknown) =>
-      path.endsWith("/notification-channels")
+      path.endsWith("/notification-destinations")
         ? Promise.resolve({
             data: {
+              pageInfo: { hasMore: false, nextCursor: null },
               channels: [
                 {
                   id: "channel-a",
                   workspaceId: "workspace-a",
                   name: "Local webhook",
+                  schemaVersion: 2,
+                  createdAt: now,
+                  updatedAt: now,
                   type: "webhook",
                   revision: 3,
                   enabled: true,
