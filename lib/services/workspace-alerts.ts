@@ -2,6 +2,7 @@ import api from "@/lib/api";
 import type { Environment, PageInfo } from "@/lib/types/platform";
 import type { ObservedCluster } from "@/lib/services/cluster-inventory";
 import type { NotificationChannel } from "@/lib/services/notifications";
+import { listNotificationDestinationsForUse } from "@/lib/services/notifications";
 
 export type AlertSeverity = "critical" | "warning" | "info";
 export type AlertCondition = "pod_failed" | "job_failed";
@@ -459,26 +460,5 @@ export async function listAlertChannels(
   workspace: string,
   signal?: AbortSignal
 ): Promise<NotificationChannel[]> {
-  const { data } = await api.get(
-    `/workspaces/${encodeURIComponent(workspace)}/notification-channels`,
-    { signal }
-  );
-  if (
-    !data ||
-    !Array.isArray(data.channels) ||
-    data.channels.length > 200 ||
-    data.channels.some(
-      (item: NotificationChannel) =>
-        !item ||
-        item.workspaceId !== workspace ||
-        !id(item.id) ||
-        !revision(item.revision) ||
-        typeof item.name !== "string" ||
-        typeof item.enabled !== "boolean" ||
-        typeof item.credentialsConfigured !== "boolean" ||
-        typeof item.requiresCredentialReplacement !== "boolean"
-    )
-  )
-    throw new Error("Workspace notification channels could not be verified.");
-  return data.channels;
+  return listNotificationDestinationsForUse(workspace, signal);
 }

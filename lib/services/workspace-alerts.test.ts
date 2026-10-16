@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useAuthStore } from "@/stores/AuthStore";
 import {
   listAlertRules,
   listAlertEvents,
@@ -70,7 +71,19 @@ const envelope = (items: unknown[]) => ({
     pageInfo: { hasMore: false, nextCursor: null },
   },
 });
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => {
+  vi.resetAllMocks();
+  window.history.replaceState(
+    {},
+    "",
+    "/dashboard/monitoring/alerts?workspaceId=workspace-1"
+  );
+  useAuthStore.getState().setAuthDetails("session", {
+    id: "owner",
+    name: "Owner",
+    email: "owner@example.test",
+  });
+});
 describe("workspace alert transport boundary", () => {
   it("accepts only the evaluator's finite observation status and rejects overall-health claims", async () => {
     transport.get.mockResolvedValueOnce(envelope([rule]));
@@ -206,21 +219,33 @@ describe("workspace alert transport boundary", () => {
       changeAlertEvent("workspace-1", event, "acknowledge", "stable-operation")
     ).rejects.toThrow(/verified/);
   });
-  it("supports the existing 200-channel collection bound while refusing 201", async () => {
-    const channels = Array.from({ length: 200 }, (_, index) => ({
+  it("reads the new bounded destination collection and refuses an oversized page", async () => {
+    const channels = Array.from({ length: 50 }, (_, index) => ({
       id: `channel-${index}`,
       workspaceId: "workspace-1",
+      schemaVersion: 2,
       name: `Channel ${index}`,
       type: "webhook",
       revision: 1,
       enabled: true,
       credentialsConfigured: true,
       requiresCredentialReplacement: false,
+      createdAt: timestamp,
+      updatedAt: timestamp,
     }));
-    transport.get.mockResolvedValueOnce({ data: { channels } });
-    expect(await listAlertChannels("workspace-1")).toHaveLength(200);
     transport.get.mockResolvedValueOnce({
-      data: { channels: [...channels, { ...channels[0], id: "channel-201" }] },
+      data: { channels, pageInfo: { hasMore: false, nextCursor: null } },
+    });
+    expect(await listAlertChannels("workspace-1")).toHaveLength(50);
+    expect(transport.get).toHaveBeenCalledWith(
+      "/workspaces/workspace-1/notification-destinations",
+      expect.anything()
+    );
+    transport.get.mockResolvedValueOnce({
+      data: {
+        channels: [...channels, { ...channels[0], id: "channel-51" }],
+        pageInfo: { hasMore: false, nextCursor: null },
+      },
     });
     await expect(listAlertChannels("workspace-1")).rejects.toThrow(/verified/);
   });

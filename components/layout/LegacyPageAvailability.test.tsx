@@ -27,6 +27,9 @@ vi.mock("./AppLayout", () => ({
 vi.mock("@/components/clusters/AgentInstallationPanel", () => ({
   AgentInstallationPanel: () => <div>Install Observe Agent</div>,
 }));
+vi.mock("@/components/credentials/CredentialRetirement", () => ({
+  CredentialRetirement: () => <div>Personal credential management retired</div>,
+}));
 vi.mock("./PageContainer", () => ({
   PageContainer: ({
     children,
@@ -89,12 +92,18 @@ describe("hosted page availability", () => {
         </LegacyPageAvailability>
       );
       expect(screen.queryByText("Legacy page")).not.toBeInTheDocument();
-      expect(
-        screen.getByText("Unavailable in hosted mode")
-      ).toBeInTheDocument();
-      expect(
-        screen.getByRole("link", { name: "Open applications" })
-      ).toHaveAttribute("href", "/dashboard/applications");
+      if (pathname.startsWith("/dashboard/integrations/")) {
+        expect(
+          screen.getByText("Personal credential management retired")
+        ).toBeInTheDocument();
+      } else {
+        expect(
+          screen.getByText("Unavailable in hosted mode")
+        ).toBeInTheDocument();
+        expect(
+          screen.getByRole("link", { name: "Open applications" })
+        ).toHaveAttribute("href", "/dashboard/applications");
+      }
       view.unmount();
     }
     expect(mounted).not.toHaveBeenCalled();

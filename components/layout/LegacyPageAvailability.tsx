@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
@@ -7,6 +7,7 @@ import { AppLayout } from "./AppLayout";
 import { PageContainer } from "./PageContainer";
 import { Button } from "@/components/ui/button";
 import { AgentInstallationPanel } from "@/components/clusters/AgentInstallationPanel";
+import { CredentialRetirement } from "@/components/credentials/CredentialRetirement";
 
 export function legacyPageSurface(
   pathname: string,
@@ -52,6 +53,19 @@ export function LegacyPageAvailability({
   const params = useSearchParams();
   const surface = legacyPageSurface(pathname, params.get("workspaceId"));
   const availability = useLegacySurfaceAvailability(surface || "");
+  const credentialKind = pathname.startsWith(
+    "/dashboard/integrations/registries"
+  )
+    ? "registry"
+    : pathname.startsWith("/dashboard/integrations/notifications")
+      ? "channel"
+      : undefined;
+  if (credentialKind && (surface || !params.get("workspaceId")))
+    return (
+      <AppLayout>
+        <CredentialRetirement kind={credentialKind} />
+      </AppLayout>
+    );
   if (!surface || availability.available) return <>{children}</>;
   return (
     <AppLayout>

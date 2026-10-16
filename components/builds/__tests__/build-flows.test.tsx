@@ -20,6 +20,7 @@ import {
 } from "@/lib/services/build";
 import type { WorkspaceContextValue } from "@/components/workspace/WorkspaceProvider";
 import type { Application } from "@/lib/types/platform";
+import { useAuthStore } from "@/stores/AuthStore";
 
 const state = vi.hoisted(() => ({
   context: null as WorkspaceContextValue | null,
@@ -134,6 +135,11 @@ beforeEach(() => {
   state.context = context();
   state.available = true;
   state.params = "workspaceId=w&applicationId=a";
+  useAuthStore.getState().setAuthDetails("session", {
+    id: "user",
+    name: "User",
+    email: "user@example.test",
+  });
   vi.mocked(getApplication).mockResolvedValue(application);
   vi.mocked(listWorkspaceBuildRegistries).mockResolvedValue([
     {
@@ -181,6 +187,34 @@ async function fillForm() {
 }
 
 describe("workspace build flows", () => {
+  it("waits for the current application proof before credential reads, including refresh", async () => {
+    let finish!: (value: Application) => void;
+    vi.mocked(getApplication).mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finish = resolve;
+        })
+    );
+    render(<WorkspaceBuildForm />);
+    expect(listWorkspaceBuildRegistries).not.toHaveBeenCalled();
+    await act(async () => finish(application));
+    await fillForm();
+    expect(listWorkspaceBuildRegistries).toHaveBeenCalledTimes(1);
+    vi.mocked(getApplication).mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finish = resolve;
+        })
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Refresh current state" })
+    );
+    await waitFor(() => expect(getApplication).toHaveBeenCalledTimes(2));
+    expect(listWorkspaceBuildRegistries).toHaveBeenCalledTimes(1);
+    await act(async () => finish(application));
+    await screen.findByRole("option", { name: "Registry" });
+    expect(listWorkspaceBuildRegistries).toHaveBeenCalledTimes(2);
+  });
   it("submits current canonical revision and registry references, then opens the scoped actual job", async () => {
     vi.mocked(startBuild).mockResolvedValue(build("queued"));
     render(<WorkspaceBuildForm />);

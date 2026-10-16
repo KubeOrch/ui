@@ -30,6 +30,9 @@ import { useLegacySurfaceAvailability } from "@/lib/runtime-capabilities";
 import { getErrorMessage } from "@/lib/utils/errorHandling";
 import type { Application } from "@/lib/types/platform";
 import { buildComponents, canManageBuilds } from "./BuildApplicationSelection";
+import { useAuthStore } from "@/stores/AuthStore";
+import { useWorkflowIdentityStore } from "@/lib/workflow-identity";
+import { credentialGrant } from "@/lib/credential-authority";
 
 export function WorkspaceBuildForm() {
   const context = useWorkspace();
@@ -37,10 +40,19 @@ export function WorkspaceBuildForm() {
   const workspaceId = workspace?.id;
   const availability = useLegacySurfaceAvailability("builds");
   const params = useSearchParams();
+  const account = useAuthStore(state =>
+    state.isAuthenticated && state.token ? state.user?.id : null
+  );
+  const epoch = useWorkflowIdentityStore(state => state.revision);
   const applicationId = params.get("applicationId") || "";
   const scope =
-    context?.userId && workspace && !context.error && !context.loading
-      ? `${context.userId}:${workspace.id}`
+    account &&
+    context?.userId === account &&
+    workspace &&
+    params.get("workspaceId") === workspace.id &&
+    !context.error &&
+    !context.loading
+      ? `${account}:${epoch}:${credentialGrant(workspace)}`
       : null;
   const read = useCallback(
     () => getApplication(workspaceId!, applicationId),
@@ -63,7 +75,12 @@ export function WorkspaceBuildForm() {
       title="New build"
       description="Create an immutable image and a Plan for review."
     >
-      {!context?.userId || context.loading || context.error || !workspace ? (
+      {!account ||
+      context?.userId !== account ||
+      !context?.userId ||
+      context.loading ||
+      context.error ||
+      !workspace ? (
         <WorkspaceReadState context={context} />
       ) : !availability.available ? (
         <ReadState
@@ -347,7 +364,6 @@ function BuildForm({
                 disabled={pending}
                 onClick={() => {
                   refresh();
-                  registries.retry();
                 }}
               >
                 Refresh current state

@@ -83,12 +83,28 @@ export function AlertDefinitionForm({
     readEnvironments
   );
   const sources = useAlertRead(
-    !rule && environmentId
+    !rule &&
+      environmentId &&
+      environments.data &&
+      !environments.loading &&
+      !environments.error
       ? `${workspace}:${environmentId}:sources:${sourceCursor}`
       : null,
     readSources
   );
-  const channels = useAlertRead(`${workspace}:channels`, readChannels);
+  // Current credential lists hold the same workspace policy as source reads.
+  // Read each dependent collection only after the preceding proof settles.
+  const channels = useAlertRead(
+    rule ||
+      (environmentId &&
+        sources.data &&
+        !environments.loading &&
+        !sources.loading &&
+        !sources.error)
+      ? `${workspace}:channels:${environmentCursor}:${environmentId}:${sourceCursor}`
+      : null,
+    readChannels
+  );
   const allEnvironments = [
     ...new Map(
       [...knownEnvironments, ...(environments.data?.items || [])].map(item => [
@@ -145,6 +161,10 @@ export function AlertDefinitionForm({
       !name.trim() ||
       pinnedInvalid ||
       sourceInvalid ||
+      channels.loading ||
+      sources.loading ||
+      environments.loading ||
+      !!channels.error ||
       selectedChannels.length > 2
     )
       return;
@@ -274,7 +294,13 @@ export function AlertDefinitionForm({
                 className="border rounded-md bg-background px-3 py-2 w-full"
                 value={environmentId}
                 onChange={event => changeEnvironment(event.target.value)}
-                disabled={locked || !!environments.error}
+                disabled={
+                  locked ||
+                  environments.loading ||
+                  sources.loading ||
+                  channels.loading ||
+                  !!environments.error
+                }
               >
                 <option value="">Select an environment</option>
                 {allEnvironments.map(item => (
@@ -287,7 +313,7 @@ export function AlertDefinitionForm({
             {environments.data?.pageInfo.hasMore && (
               <Button
                 variant="outline"
-                disabled={locked}
+                disabled={locked || sources.loading || channels.loading}
                 onClick={() => {
                   setKnownEnvironments(allEnvironments);
                   setEnvironmentCursor(environments.data!.pageInfo.nextCursor!);
@@ -309,7 +335,12 @@ export function AlertDefinitionForm({
                 className="border rounded-md bg-background px-3 py-2 w-full"
                 value={registrationId}
                 onChange={event => setRegistration(event.target.value)}
-                disabled={locked || !environmentId || !!sources.error}
+                disabled={
+                  locked ||
+                  channels.loading ||
+                  !environmentId ||
+                  !!sources.error
+                }
               >
                 <option value="">Select an Observe source</option>
                 {allSources.map(item => (
@@ -330,7 +361,7 @@ export function AlertDefinitionForm({
             {sources.data?.pageInfo.hasMore && (
               <Button
                 variant="outline"
-                disabled={locked}
+                disabled={locked || channels.loading}
                 onClick={() => {
                   setKnownSources(allSources);
                   setSourceCursor(sources.data!.pageInfo.nextCursor!);
@@ -503,7 +534,14 @@ export function AlertDefinitionForm({
           ) : (
             <Button
               disabled={
-                locked || !name.trim() || sourceInvalid || pinnedInvalid
+                locked ||
+                !name.trim() ||
+                sourceInvalid ||
+                pinnedInvalid ||
+                channels.loading ||
+                sources.loading ||
+                environments.loading ||
+                !!channels.error
               }
               onClick={submit}
             >
