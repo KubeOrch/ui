@@ -23,10 +23,8 @@ import {
 import { WorkflowDefinitionForm } from "./WorkspaceNewWorkflow";
 
 export function WorkflowContextControls({
-  reload,
   controller,
 }: {
-  reload: () => void;
   onWritePermission?: (allowed: boolean) => void;
   controller?: ReturnType<typeof useWorkflowMutation>;
 }) {
@@ -70,7 +68,6 @@ export function WorkflowContextControls({
         () => {
           setArchive(undefined);
           legacy.retry();
-          reload();
         }
       );
     } catch {}

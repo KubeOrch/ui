@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { workflowHref } from "@/lib/workflow-scope";
 import {
@@ -37,6 +37,53 @@ export default function VersionHistory({
   const [createOpen, setCreateOpen] = useState(false);
   const [restore, setRestore] = useState<WorkflowVersion>();
   const [reloading, setReloading] = useState(false);
+  const {
+    id,
+    workspace_id,
+    environmentId,
+    namespace,
+    revision,
+    current_version,
+    name,
+    description,
+    status,
+    owner_id,
+    created_at,
+    updated_at,
+  } = workflow;
+  // History is bound to saved metadata, not temporary editor busy/edit flags.
+  const parent = useMemo(
+    () => ({
+      id,
+      workspace_id,
+      environmentId,
+      namespace,
+      revision,
+      current_version,
+      name,
+      description,
+      status,
+      owner_id,
+      created_at,
+      updated_at,
+      can_edit: false,
+    }),
+    [
+      id,
+      workspace_id,
+      environmentId,
+      namespace,
+      revision,
+      current_version,
+      name,
+      description,
+      status,
+      owner_id,
+      created_at,
+      updated_at,
+    ]
+  );
+  const pending = !!mutation?.busy || !!mutation?.uncertain;
   async function reloadDefinition() {
     setReloading(true);
     try {
@@ -50,19 +97,20 @@ export default function VersionHistory({
     }
   }
   const read = useCallback(
-    (signal: AbortSignal) => getWorkflowVersions(workflow, page, 10, signal),
-    [workflow, page]
+    (signal: AbortSignal) => getWorkflowVersions(parent, page, 10, signal),
+    [parent, page]
   );
   const history = useDirectRead(
-    `${workflow.id}:${workflow.revision}:${page}`,
+    pending ? null : `${id}:${revision}:${current_version}:${page}`,
     read
   );
   const allowed =
     canWrite &&
     workflow.can_edit &&
     !!mutation &&
-    !mutation.busy &&
-    !mutation.uncertain;
+    !pending &&
+    !history.loading &&
+    !reloading;
   async function create(data: {
     name?: string;
     tag?: string;
@@ -172,7 +220,7 @@ export default function VersionHistory({
         </div>
       )}
       <CreateVersionDialog
-        open={createOpen}
+        open={createOpen && !mutation?.uncertain}
         onOpenChange={value => {
           if (!mutation?.busy && !mutation?.uncertain) setCreateOpen(value);
         }}
@@ -180,7 +228,7 @@ export default function VersionHistory({
         loading={!!mutation?.busy || !!mutation?.uncertain}
       />
       <RestoreConfirmDialog
-        open={!!restore}
+        open={!!restore && !mutation?.uncertain}
         onOpenChange={value => {
           if (!value && !mutation?.busy && !mutation?.uncertain)
             setRestore(undefined);

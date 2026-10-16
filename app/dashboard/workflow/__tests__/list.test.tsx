@@ -1,7 +1,7 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import WorkflowPage from "../page";
-import { listWorkflows } from "@/lib/services/workflow";
+import { cloneWorkflow, listWorkflows } from "@/lib/services/workflow";
 import { useWorkflowAuthority } from "@/lib/workflow-authority";
 const state = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => state }));
@@ -79,4 +79,33 @@ it("keeps one finite retryable error instead of presenting an empty result", asy
   ).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Retry workflows" }));
   await screen.findByText("Test workflow");
+});
+
+it("navigates to a cloned definition without launching a competing list refresh", async () => {
+  useWorkflowAuthority.setState({
+    workspace: { id: "a", role: "owner", name: "A" } as any,
+  });
+  const source = { ...metadata, can_edit: true };
+  vi.mocked(listWorkflows).mockResolvedValue({
+    workflows: [source],
+    pageInfo: { nextCursor: null, hasMore: false },
+  } as any);
+  vi.mocked(cloneWorkflow).mockResolvedValue({
+    workflow: { ...source, id: "cloned", revision: 1 },
+  } as any);
+  render(<WorkflowPage />);
+  await screen.findByText("Test workflow");
+  fireEvent.click(screen.getByRole("button", { name: "Clone definition" }));
+  fireEvent.click(screen.getByRole("button", { name: "Confirm clone" }));
+  await waitFor(() =>
+    expect(state.push).toHaveBeenCalledWith(
+      "/dashboard/workflow/cloned?workspaceId=a"
+    )
+  );
+  expect(listWorkflows).toHaveBeenCalledTimes(1);
+  expect(cloneWorkflow).toHaveBeenCalledWith(
+    source,
+    "Test workflow (Copy)",
+    expect.objectContaining({ revision: 4, key: expect.any(String) })
+  );
 });

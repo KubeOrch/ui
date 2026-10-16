@@ -1,10 +1,18 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { useState } from "react";
 import WorkflowDetailPage from "../[id]/page";
 import {
   getWorkflow,
   getWorkflowVersions,
+  createWorkflowVersion,
   restoreWorkflowVersion,
   saveWorkflow,
   updateWorkflow,
@@ -64,6 +72,7 @@ const workflow = {
   environmentId: "env-a",
   namespace: "allowed",
   revision: 7,
+  current_version: 1,
   name: "Test",
   status: "draft",
   can_edit: true,
@@ -252,6 +261,10 @@ it("discards a captured parent response after the URL authority changes", async 
 
 it("does not replace the canvas graph when a delayed restore parent is rejected", async () => {
   state.history = true;
+  vi.mocked(getWorkflow).mockResolvedValueOnce({
+    ...workflow,
+    current_version: 2,
+  } as any);
   vi.mocked(getWorkflowVersions).mockResolvedValue({
     versions: [
       {
@@ -287,10 +300,16 @@ it("does not replace the canvas graph when a delayed restore parent is rejected"
     state.canvas.onWorkflowUpdate({
       ...workflow,
       revision: 9,
+      current_version: 4,
       name: "Newer parent",
     });
     finishRestore({
-      workflow: { ...workflow, revision: 8, name: "Delayed restore" },
+      workflow: {
+        ...workflow,
+        revision: 8,
+        current_version: 3,
+        name: "Delayed restore",
+      },
     });
   });
   expect(state.canvas.workflow.revision).toBe(9);
@@ -346,3 +365,88 @@ it("preserves unsaved canvas state when closing settings changes only the query"
   );
   expect(getWorkflow).toHaveBeenCalledTimes(1);
 });
+
+it("keeps version saving disabled until the initial history read finishes", async () => {
+  state.history = true;
+  let finishHistory!: (value: any) => void;
+  vi.mocked(getWorkflowVersions).mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        finishHistory = resolve;
+      })
+  );
+  const view = render(<WorkflowDetailPage />);
+  await screen.findByText("Loading permitted history...");
+  const save = screen.getByRole("button", {
+    name: "Save Version",
+    exact: true,
+  });
+  expect(save).toBeDisabled();
+  fireEvent.click(save);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(createWorkflowVersion).not.toHaveBeenCalled();
+  await act(async () =>
+    finishHistory({ versions: [], total: 0, page: 1, limit: 10 })
+  );
+  expect(save).toBeEnabled();
+  view.rerender(<WorkflowDetailPage />);
+  expect(getWorkflowVersions).toHaveBeenCalledTimes(1);
+});
+
+it.each(["success", "uncertain retry"])(
+  "suspends history while a version mutation is pending and resumes once after %s",
+  async outcome => {
+    state.history = true;
+    let finishVersion!: (value: any) => void;
+    const deferredVersion = () =>
+      new Promise(resolve => {
+        finishVersion = resolve;
+      });
+    if (outcome === "uncertain retry")
+      vi.mocked(createWorkflowVersion).mockRejectedValueOnce(
+        new Error("lost response")
+      );
+    vi.mocked(createWorkflowVersion).mockImplementationOnce(
+      deferredVersion as any
+    );
+    render(<WorkflowDetailPage />);
+    await screen.findByText("No permitted versions.");
+    expect(getWorkflowVersions).toHaveBeenCalledTimes(1);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save Version", exact: true })
+    );
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Save Version",
+        exact: true,
+      })
+    );
+    await waitFor(() => expect(createWorkflowVersion).toHaveBeenCalledTimes(1));
+    if (outcome === "uncertain retry") {
+      await screen.findByText(/The result is uncertain/);
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(getWorkflowVersions).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByText("Retry exact action"));
+      await waitFor(() =>
+        expect(createWorkflowVersion).toHaveBeenCalledTimes(2)
+      );
+    }
+    expect(state.canvas.mutation.busy).toBe(true);
+    expect(getWorkflowVersions).toHaveBeenCalledTimes(1);
+    await act(async () =>
+      finishVersion({
+        workflow: { ...workflow, revision: 8, current_version: 2 },
+      })
+    );
+    await waitFor(() => expect(getWorkflowVersions).toHaveBeenCalledTimes(2));
+    expect(getWorkflowVersions).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: "w1", revision: 8, current_version: 2 }),
+      1,
+      10,
+      expect.any(AbortSignal)
+    );
+    expect(state.canvas.workflow.revision).toBe(8);
+    expect(state.canvas.mutation.uncertain).toBe(false);
+    expect(getWorkflowVersions).toHaveBeenCalledTimes(2);
+  }
+);

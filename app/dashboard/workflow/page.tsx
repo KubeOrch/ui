@@ -54,13 +54,13 @@ function WorkflowPage() {
             : updateWorkflowStatus(captured.record, "archived", options),
         result => {
           setAction(undefined);
-          page.retry();
           if (captured.kind === "clone")
             router.push(
               workflowHref(
                 `/dashboard/workflow/${encodeURIComponent(result.workflow.id)}`
               )
             );
+          else page.retry();
         }
       );
     } catch {}
@@ -83,7 +83,7 @@ function WorkflowPage() {
           ) : undefined
         }
       >
-        <WorkflowContextControls reload={page.retry} controller={mutation} />
+        <WorkflowContextControls controller={mutation} />
         {page.loading && <p role="status">Loading workflow metadata...</p>}
         {page.error && (
           <div className="space-y-2">
