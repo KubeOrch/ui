@@ -1,214 +1,452 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
+import { useState } from "react";
 import WorkflowDetailPage from "../[id]/page";
 import {
   getWorkflow,
+  getWorkflowVersions,
+  createWorkflowVersion,
+  restoreWorkflowVersion,
   saveWorkflow,
-  runWorkflow,
+  updateWorkflow,
   updateWorkflowStatus,
 } from "@/lib/services/workflow";
-import { toast } from "sonner";
-import { useWorkflowStore } from "@/stores/WorkflowStore";
-
-const state = vi.hoisted(() => ({ canvas: {} as any, push: vi.fn() }));
+import VersionHistory from "@/components/workflow/version/VersionHistory";
+const state = vi.hoisted(() => ({
+  canvas: {} as any,
+  push: vi.fn(),
+  history: false,
+  restoreGraph: vi.fn(),
+}));
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "w1" }),
   useRouter: () => ({ push: state.push, replace: vi.fn() }),
-  useSearchParams: () => new URLSearchParams("run=open"),
+  useSearchParams: () => new URLSearchParams(window.location.search),
 }));
 vi.mock("next/dynamic", () => ({
-  default: () => (props: any) => {
-    state.canvas = props;
-    return <div data-testid="canvas" />;
-  },
+  default: () =>
+    function FixtureCanvas(props: any) {
+      const [unsavedGraph, setUnsavedGraph] = useState("");
+      state.canvas = props;
+      return (
+        <div data-testid="canvas">
+          <input
+            aria-label="Unsaved graph fixture"
+            value={unsavedGraph}
+            onChange={event => setUnsavedGraph(event.target.value)}
+          />
+          {state.history && (
+            <VersionHistory
+              workflow={props.workflow}
+              mutation={props.mutation}
+              onParentUpdate={props.onWorkflowUpdate}
+              onRestore={state.restoreGraph}
+            />
+          )}
+        </div>
+      );
+    },
+}));
+vi.mock("@/components/workflow/WorkflowScopeBoundary", () => ({
+  WorkflowScopeBoundary: ({ page: Page }: any) => <Page />,
 }));
 vi.mock("@/lib/services/workflow", () => ({
   getWorkflow: vi.fn(),
+  getWorkflowVersions: vi.fn(),
+  createWorkflowVersion: vi.fn(),
+  restoreWorkflowVersion: vi.fn(),
   saveWorkflow: vi.fn(),
-  runWorkflow: vi.fn(),
+  updateWorkflow: vi.fn(),
   updateWorkflowStatus: vi.fn(),
 }));
-vi.mock("@/lib/hooks/useWorkflowStatusStream", () => ({
-  useWorkflowStatusStream: () => ({ nodeStatuses: new Map() }),
-}));
-vi.mock("sonner", () => ({
-  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() },
-}));
-const graph = [
-  {
-    id: "node-1",
-    type: "secret",
-    position: { x: 0, y: 0 },
-    data: { keys: [{ id: "k1", name: "password" }] },
-  },
-];
 const workflow = {
   id: "w1",
+  workspace_id: "a",
+  environmentId: "env-a",
+  namespace: "allowed",
+  revision: 7,
+  current_version: 1,
   name: "Test",
   status: "draft",
+  can_edit: true,
   nodes: [],
   edges: [],
-  run_count: 2,
 };
 beforeEach(() => {
   vi.clearAllMocks();
   state.canvas = {};
-  vi.mocked(getWorkflow).mockResolvedValue(workflow);
-  vi.mocked(saveWorkflow).mockResolvedValue({});
-  vi.mocked(updateWorkflowStatus).mockResolvedValue({});
-  useWorkflowStore.getState().clearSecretValues();
-  useWorkflowStore.getState().clearEnvValues();
+  state.history = false;
+  window.history.replaceState({}, "", "/dashboard/workflow/w1?workspaceId=a");
+  vi.mocked(getWorkflow).mockResolvedValue(workflow as any);
+  vi.mocked(saveWorkflow).mockResolvedValue({
+    workflow: { ...workflow, revision: 8 },
+  } as any);
+  vi.mocked(getWorkflowVersions).mockResolvedValue({
+    versions: [],
+    total: 0,
+    page: 1,
+    limit: 10,
+  });
 });
-async function load() {
+it("shows a scoped definition with execution and live status explicitly unavailable", async () => {
   render(<WorkflowDetailPage />);
   await screen.findByTestId("canvas");
-}
-describe("workflow detail execution", () => {
-  it("keeps a failed load on screen and retries without redirecting or showing a canvas", async () => {
-    vi.mocked(getWorkflow).mockRejectedValueOnce(
-      new Error("Network unavailable")
+  expect(screen.getByRole("status")).toHaveTextContent("namespace allowed");
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "logs and exec are unavailable"
+  );
+  expect(state.canvas.onRun).toBeUndefined();
+  expect(state.canvas.nodeStatuses).toBeUndefined();
+});
+it("saves positive authored intent with current revision and updates the returned revision", async () => {
+  render(<WorkflowDetailPage />);
+  await screen.findByTestId("canvas");
+  const nodes = [
+    {
+      id: "n",
+      type: "configmap",
+      position: { x: 0, y: 0 },
+      data: {
+        name: "config",
+        namespace: "allowed",
+        data: { _status: "authored" },
+        _status: { message: "runtime" },
+      },
+    },
+  ];
+  await act(() => state.canvas.onSave(nodes, []));
+  expect(saveWorkflow).toHaveBeenCalledWith(
+    workflow,
+    [
+      {
+        ...nodes[0],
+        data: {
+          name: "config",
+          namespace: "allowed",
+          data: { _status: "authored" },
+        },
+      },
+    ],
+    [],
+    expect.objectContaining({ revision: 7, key: expect.any(String) })
+  );
+  expect(state.canvas.workflow.revision).toBe(8);
+});
+it("clears a failed initial read and retries without inventing an empty canvas", async () => {
+  vi.mocked(getWorkflow).mockRejectedValueOnce(new Error("offline"));
+  render(<WorkflowDetailPage />);
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "current authority"
+  );
+  expect(screen.queryByTestId("canvas")).toBeNull();
+  fireEvent.click(screen.getByText("Retry"));
+  await screen.findByTestId("canvas");
+});
+it("retries an uncertain save with exactly the original graph, revision and UUID", async () => {
+  vi.mocked(saveWorkflow).mockRejectedValueOnce(new Error("lost response"));
+  render(<WorkflowDetailPage />);
+  await screen.findByTestId("canvas");
+  await act(async () => {
+    await expect(state.canvas.onSave([], [])).rejects.toThrow("lost response");
+  });
+  expect(state.canvas.editable).toBe(false);
+  expect(screen.getByRole("alert")).toHaveTextContent("uncertain");
+  const original = vi.mocked(saveWorkflow).mock.calls[0];
+  fireEvent.click(screen.getByText("Retry exact action"));
+  await screen.findByText(/revision 8/);
+  const retry = vi.mocked(saveWorkflow).mock.calls[1];
+  expect(retry.slice(0, 3)).toEqual(original.slice(0, 3));
+  expect(retry[3].revision).toBe(original[3].revision);
+  expect(retry[3].key).toBe(original[3].key);
+  expect(retry[3].signal).not.toBe(original[3].signal);
+});
+
+it("keeps a newer saved graph when a delayed history reload returns an older parent", async () => {
+  state.history = true;
+  vi.mocked(getWorkflowVersions).mockRejectedValueOnce(
+    new Error("stale history")
+  );
+  let finishReload!: (parent: any) => void;
+  vi.mocked(getWorkflow)
+    .mockImplementationOnce(async () => workflow as any)
+    .mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finishReload = resolve;
+        })
+    );
+  const saved = {
+    ...workflow,
+    revision: 8,
+    name: "Newer saved definition",
+    nodes: [
+      {
+        id: "saved-node",
+        type: "configmap",
+        position: { x: 0, y: 0 },
+        data: { name: "saved", namespace: "allowed", data: { value: "newer" } },
+      },
+    ],
+  };
+  vi.mocked(saveWorkflow).mockResolvedValue({ workflow: saved } as any);
+  render(<WorkflowDetailPage />);
+  fireEvent.click(await screen.findByText("Reload definition and history"));
+  expect(getWorkflow).toHaveBeenCalledTimes(2);
+  await act(() => state.canvas.onSave(saved.nodes, []));
+  expect(state.canvas.workflow.revision).toBe(8);
+  await act(async () => {
+    finishReload({ ...workflow, name: "Older reload" });
+  });
+  expect(state.canvas.workflow.revision).toBe(8);
+  expect(state.canvas.workflow.name).toBe("Newer saved definition");
+  expect(state.canvas.initialNodes).toEqual(saved.nodes);
+});
+
+it("compares parent responses against the newest queued response and immutable authority", async () => {
+  render(<WorkflowDetailPage />);
+  await screen.findByTestId("canvas");
+  const respond = state.canvas.onWorkflowUpdate;
+  await act(async () => {
+    respond({
+      ...workflow,
+      revision: 9,
+      name: "Restored parent",
+      can_edit: false,
+      status: "archived",
+    });
+    respond({ ...workflow, revision: 8, name: "Older response" });
+    respond({
+      ...workflow,
+      revision: 10,
+      namespace: "other",
+      name: "Foreign namespace",
+    });
+    respond({ ...workflow, revision: 10, id: "other", name: "Foreign parent" });
+  });
+  expect(state.canvas.workflow).toMatchObject({
+    revision: 9,
+    name: "Restored parent",
+    namespace: "allowed",
+    can_edit: false,
+    status: "archived",
+  });
+  expect(state.canvas.editable).toBe(false);
+  await act(async () => {
+    await state.canvas.onSave([], []);
+    await state.canvas.onMetadataSave({ ...workflow, name: "Blocked" });
+    await state.canvas.onStatusChange("draft");
+  });
+  expect(saveWorkflow).not.toHaveBeenCalled();
+  expect(updateWorkflow).not.toHaveBeenCalled();
+  expect(updateWorkflowStatus).not.toHaveBeenCalled();
+});
+
+it("discards a captured parent response after the URL authority changes", async () => {
+  render(<WorkflowDetailPage />);
+  await screen.findByTestId("canvas");
+  const respond = state.canvas.onWorkflowUpdate;
+  window.history.replaceState({}, "", "/dashboard/workflow/w1?workspaceId=b");
+  await act(async () =>
+    respond({ ...workflow, revision: 8, name: "Late response" })
+  );
+  expect(state.canvas.workflow.revision).toBe(7);
+});
+
+it("does not replace the canvas graph when a delayed restore parent is rejected", async () => {
+  state.history = true;
+  vi.mocked(getWorkflow).mockResolvedValueOnce({
+    ...workflow,
+    current_version: 2,
+  } as any);
+  vi.mocked(getWorkflowVersions).mockResolvedValue({
+    versions: [
+      {
+        id: "version-1",
+        workflow_id: "w1",
+        workspace_id: "a",
+        environmentId: "env-a",
+        namespace: "allowed",
+        version: 1,
+        nodes: [],
+        edges: [],
+        description: "",
+        created_at: "2026-10-15T00:00:00Z",
+        created_by: "owner",
+      },
+    ],
+    total: 1,
+    page: 1,
+    limit: 10,
+  });
+  let finishRestore!: (value: any) => void;
+  vi.mocked(restoreWorkflowVersion).mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        finishRestore = resolve;
+      })
+  );
+  render(<WorkflowDetailPage />);
+  fireEvent.click(await screen.findByTitle("Restore this version"));
+  fireEvent.click(screen.getByRole("button", { name: "Restore", exact: true }));
+  expect(restoreWorkflowVersion).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    state.canvas.onWorkflowUpdate({
+      ...workflow,
+      revision: 9,
+      current_version: 4,
+      name: "Newer parent",
+    });
+    finishRestore({
+      workflow: {
+        ...workflow,
+        revision: 8,
+        current_version: 3,
+        name: "Delayed restore",
+      },
+    });
+  });
+  expect(state.canvas.workflow.revision).toBe(9);
+  expect(state.canvas.workflow.name).toBe("Newer parent");
+  expect(state.restoreGraph).not.toHaveBeenCalled();
+});
+
+it.each(["newer main read", "older main read"])(
+  "keeps monotonic admission across a %s and previously captured callbacks",
+  async scenario => {
+    vi.mocked(saveWorkflow).mockRejectedValueOnce({
+      response: { status: 409 },
+    });
+    render(<WorkflowDetailPage />);
+    await screen.findByTestId("canvas");
+    const captured = state.canvas.onWorkflowUpdate;
+    await act(async () => {
+      await expect(state.canvas.onSave([], [])).rejects.toBeDefined();
+    });
+    const newest = { ...workflow, revision: 9, name: "Newest parent" };
+    if (scenario === "older main read")
+      await act(async () => state.canvas.onWorkflowUpdate(newest));
+    vi.mocked(getWorkflow).mockResolvedValueOnce(
+      (scenario === "newer main read"
+        ? newest
+        : { ...workflow, revision: 8, name: "Older main read" }) as any
+    );
+    fireEvent.click(screen.getByText("Reload definition"));
+    await screen.findByTestId("canvas");
+    expect(state.canvas.workflow.revision).toBe(9);
+    await act(async () =>
+      captured({ ...workflow, revision: 8, name: "Late captured response" })
+    );
+    expect(state.canvas.workflow.revision).toBe(9);
+    expect(state.canvas.workflow.name).toBe("Newest parent");
+  }
+);
+
+it("preserves unsaved canvas state when closing settings changes only the query", async () => {
+  window.history.replaceState(
+    {},
+    "",
+    "/dashboard/workflow/w1?workspaceId=a&settings=open"
+  );
+  const view = render(<WorkflowDetailPage />);
+  fireEvent.change(await screen.findByLabelText("Unsaved graph fixture"), {
+    target: { value: "unsaved local graph" },
+  });
+  window.history.replaceState({}, "", "/dashboard/workflow/w1?workspaceId=a");
+  view.rerender(<WorkflowDetailPage />);
+  expect(screen.getByLabelText("Unsaved graph fixture")).toHaveValue(
+    "unsaved local graph"
+  );
+  expect(getWorkflow).toHaveBeenCalledTimes(1);
+});
+
+it("keeps version saving disabled until the initial history read finishes", async () => {
+  state.history = true;
+  let finishHistory!: (value: any) => void;
+  vi.mocked(getWorkflowVersions).mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        finishHistory = resolve;
+      })
+  );
+  const view = render(<WorkflowDetailPage />);
+  await screen.findByText("Loading permitted history...");
+  const save = screen.getByRole("button", {
+    name: "Save Version",
+    exact: true,
+  });
+  expect(save).toBeDisabled();
+  fireEvent.click(save);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(createWorkflowVersion).not.toHaveBeenCalled();
+  await act(async () =>
+    finishHistory({ versions: [], total: 0, page: 1, limit: 10 })
+  );
+  expect(save).toBeEnabled();
+  view.rerender(<WorkflowDetailPage />);
+  expect(getWorkflowVersions).toHaveBeenCalledTimes(1);
+});
+
+it.each(["success", "uncertain retry"])(
+  "suspends history while a version mutation is pending and resumes once after %s",
+  async outcome => {
+    state.history = true;
+    let finishVersion!: (value: any) => void;
+    const deferredVersion = () =>
+      new Promise(resolve => {
+        finishVersion = resolve;
+      });
+    if (outcome === "uncertain retry")
+      vi.mocked(createWorkflowVersion).mockRejectedValueOnce(
+        new Error("lost response")
+      );
+    vi.mocked(createWorkflowVersion).mockImplementationOnce(
+      deferredVersion as any
     );
     render(<WorkflowDetailPage />);
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Network unavailable"
+    await screen.findByText("No permitted versions.");
+    expect(getWorkflowVersions).toHaveBeenCalledTimes(1);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save Version", exact: true })
     );
-    expect(screen.queryByTestId("canvas")).toBeNull();
-    expect(state.push).not.toHaveBeenCalled();
-    expect(toast.error).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText("Retry"));
-    await screen.findByTestId("canvas");
-    expect(getWorkflow).toHaveBeenCalledTimes(2);
-  });
-  it("opens the list run action for review without automatically deploying", async () => {
-    await load();
-    expect(screen.getByRole("status")).toHaveTextContent("select Run");
-    expect(runWorkflow).not.toHaveBeenCalled();
-  });
-  it("saves the current graph before publish and sends runtime secrets from that graph", async () => {
-    vi.mocked(runWorkflow).mockResolvedValue({
-      status: "completed",
-      logs: ["Applied secret"],
-      run_id: "r1",
-      message: "",
-    });
-    useWorkflowStore.getState().setSecretValue("node-1", "k1", "runtime-value");
-    await load();
-    await act(() => state.canvas.onRun(graph, []));
-    expect(saveWorkflow).toHaveBeenCalledWith("w1", graph, []);
-    expect(vi.mocked(saveWorkflow).mock.invocationCallOrder[0]).toBeLessThan(
-      vi.mocked(updateWorkflowStatus).mock.invocationCallOrder[0]
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Save Version",
+        exact: true,
+      })
     );
-    expect(
-      vi.mocked(updateWorkflowStatus).mock.invocationCallOrder[0]
-    ).toBeLessThan(vi.mocked(runWorkflow).mock.invocationCallOrder[0]);
-    expect(runWorkflow).toHaveBeenCalledWith("w1", {
-      secrets: { "node-1": { password: "runtime-value" } },
-      envVars: {},
-    });
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith(
-      "Workflow execution completed"
-    );
-    expect(state.canvas.executionLogs).toEqual(["Applied secret"]);
-  });
-  it("does not publish or run when the save fails", async () => {
-    vi.mocked(saveWorkflow).mockRejectedValue(new Error("Save denied"));
-    await load();
-    await act(async () => {
-      await expect(state.canvas.onRun(graph, [])).rejects.toThrow(
-        "Save denied"
+    await waitFor(() => expect(createWorkflowVersion).toHaveBeenCalledTimes(1));
+    if (outcome === "uncertain retry") {
+      await screen.findByText(/The result is uncertain/);
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      expect(getWorkflowVersions).toHaveBeenCalledTimes(1);
+      fireEvent.click(screen.getByText("Retry exact action"));
+      await waitFor(() =>
+        expect(createWorkflowVersion).toHaveBeenCalledTimes(2)
       );
-    });
-    expect(updateWorkflowStatus).not.toHaveBeenCalled();
-    expect(runWorkflow).not.toHaveBeenCalled();
-    expect(toast.success).not.toHaveBeenCalled();
-  });
-  it("preserves failure logs and rejects a failed response without a success toast", async () => {
-    vi.mocked(runWorkflow).mockResolvedValue({
-      status: "failed",
-      logs: ["Cluster unreachable"],
-      run_id: "r1",
-      message: "",
-    });
-    await load();
-    await act(async () => {
-      await expect(state.canvas.onRun(graph, [])).rejects.toThrow(
-        "execution failed"
-      );
-    });
-    expect(screen.getByRole("status")).toHaveTextContent("failed");
-    expect(state.canvas.executionLogs).toEqual(["Cluster unreachable"]);
-    expect(state.canvas.showLogs).toBe(true);
-    expect(toast.success).not.toHaveBeenCalled();
-    expect(toast.error).not.toHaveBeenCalled();
-  });
-  it("shows unknown status and lets Canvas own the notification after a lost response", async () => {
-    vi.mocked(runWorkflow).mockRejectedValue(new Error("Cluster offline"));
-    await load();
-    await act(async () => {
-      await expect(state.canvas.onRun(graph, [])).rejects.toThrow(
-        "Cluster offline"
-      );
-    });
-    expect(screen.getByRole("status")).toHaveTextContent("unknown");
-    expect(toast.success).not.toHaveBeenCalled();
-    expect(toast.error).not.toHaveBeenCalled();
-  });
-  it.each(["running", "pending", "unknown"])(
-    "never calls %s execution completed",
-    async status => {
-      vi.mocked(runWorkflow).mockResolvedValue({
-        status,
-        logs: [],
-        run_id: "r1",
-        message: "",
-      });
-      await load();
-      await act(() => state.canvas.onRun(graph, []));
-      expect(toast.success).not.toHaveBeenCalled();
-      expect(screen.getByRole("status")).toHaveTextContent(status);
-      if (status === "unknown") expect(toast.warning).toHaveBeenCalledOnce();
-      else expect(toast.info).toHaveBeenCalledOnce();
     }
-  );
-  it("does not run if publishing the saved draft fails", async () => {
-    vi.mocked(updateWorkflowStatus).mockRejectedValue(
-      new Error("Publish denied")
+    expect(state.canvas.mutation.busy).toBe(true);
+    expect(getWorkflowVersions).toHaveBeenCalledTimes(1);
+    await act(async () =>
+      finishVersion({
+        workflow: { ...workflow, revision: 8, current_version: 2 },
+      })
     );
-    await load();
-    await act(async () => {
-      await expect(state.canvas.onRun(graph, [])).rejects.toThrow(
-        "Publish denied"
-      );
-    });
-    expect(saveWorkflow).toHaveBeenCalledOnce();
-    expect(runWorkflow).not.toHaveBeenCalled();
-    expect(toast.success).not.toHaveBeenCalled();
-  });
-  it("propagates expired-session save errors without duplicating the interceptor toast", async () => {
-    const error = Object.assign(new Error("Session expired"), {
-      response: { status: 401 },
-    });
-    vi.mocked(saveWorkflow).mockRejectedValue(error);
-    await load();
-    await act(async () => {
-      await expect(state.canvas.onSave(graph, [])).rejects.toThrow(
-        "Session expired"
-      );
-    });
-    expect(toast.error).not.toHaveBeenCalled();
-    expect(toast.success).not.toHaveBeenCalled();
-  });
-  it("does not claim completion when a response omits the run identifier", async () => {
-    vi.mocked(runWorkflow).mockResolvedValue({
-      status: "completed",
-      logs: [],
-      run_id: "",
-      message: "",
-    });
-    await load();
-    await act(() => state.canvas.onRun(graph, []));
-    expect(toast.success).not.toHaveBeenCalled();
-    expect(toast.warning).toHaveBeenCalledOnce();
-    expect(screen.getByRole("status")).toHaveTextContent("unknown");
-  });
-});
+    await waitFor(() => expect(getWorkflowVersions).toHaveBeenCalledTimes(2));
+    expect(getWorkflowVersions).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: "w1", revision: 8, current_version: 2 }),
+      1,
+      10,
+      expect.any(AbortSignal)
+    );
+    expect(state.canvas.workflow.revision).toBe(8);
+    expect(state.canvas.mutation.uncertain).toBe(false);
+    expect(getWorkflowVersions).toHaveBeenCalledTimes(2);
+  }
+);

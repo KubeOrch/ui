@@ -62,8 +62,8 @@ export default function CreateVersionDialog({
           <DialogHeader>
             <DialogTitle>Save Version</DialogTitle>
             <DialogDescription>
-              Create a snapshot of the current workflow state. All fields are
-              optional.
+              Create a snapshot of the last saved definition. Save canvas edits
+              first. All version metadata fields are optional.
             </DialogDescription>
           </DialogHeader>
 
@@ -72,6 +72,7 @@ export default function CreateVersionDialog({
               <Label htmlFor="version-name">Name</Label>
               <Input
                 id="version-name"
+                maxLength={200}
                 placeholder="e.g., Production release"
                 value={name}
                 onChange={e => setName(e.target.value)}
@@ -83,6 +84,7 @@ export default function CreateVersionDialog({
               <Label htmlFor="version-tag">Tag</Label>
               <Input
                 id="version-tag"
+                maxLength={100}
                 placeholder="e.g., v1.0"
                 value={tag}
                 onChange={e => setTag(e.target.value)}
@@ -94,6 +96,7 @@ export default function CreateVersionDialog({
               <Label htmlFor="version-description">Description</Label>
               <Textarea
                 id="version-description"
+                maxLength={8192}
                 placeholder="Describe what changed in this version..."
                 value={description}
                 onChange={e => setDescription(e.target.value)}

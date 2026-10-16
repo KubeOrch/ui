@@ -74,7 +74,6 @@ describe("hosted page availability", () => {
       "/dashboard/resources/pod",
       "/dashboard/clusters/new",
       "/dashboard/build/new",
-      "/dashboard/workflow/id",
       "/dashboard/integrations/registries",
       "/dashboard/integrations/notifications",
       "/dashboard/monitoring/alerts/legacy",
@@ -104,6 +103,7 @@ describe("hosted page availability", () => {
   it("permits workspace workflows and safe application/integration pages", () => {
     for (const [pathname, workspaceId] of [
       ["/dashboard/workflow/id", "workspace"],
+      ["/dashboard/workflow", null],
       ["/dashboard/applications/id", null],
       ["/dashboard/integrations/opencost", null],
       ["/dashboard/integrations/notifications", "workspace"],

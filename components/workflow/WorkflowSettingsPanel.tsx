@@ -1,7 +1,6 @@
 "use client";
-import { workflowWorkspaceId } from "@/lib/workflow-scope";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { X, Archive, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,6 +20,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Workflow, WorkflowNode, WorkflowEdge } from "@/lib/services/workflow";
 import VersionHistory from "@/components/workflow/version/VersionHistory";
+import type { useWorkflowMutation } from "@/lib/hooks/useWorkflowMutation";
 
 interface WorkflowSettingsPanelProps {
   isOpen: boolean;
@@ -30,6 +30,8 @@ interface WorkflowSettingsPanelProps {
   onArchive?: () => void;
   onWorkflowRestore?: (nodes: WorkflowNode[], edges: WorkflowEdge[]) => void;
   onImport?: () => void;
+  mutation?: ReturnType<typeof useWorkflowMutation>;
+  onParentUpdate?: (workflow: Workflow) => boolean | void;
 }
 
 export default function WorkflowSettingsPanel({
@@ -40,8 +42,11 @@ export default function WorkflowSettingsPanel({
   onArchive,
   onWorkflowRestore,
   onImport,
+  mutation,
+  onParentUpdate,
 }: WorkflowSettingsPanelProps) {
-  const [formData, setFormData] = useState({
+  const [edited, setFormData] = useState({
+    revision: workflow.revision,
     name: workflow?.name || "",
     description: workflow?.description || "",
     status: workflow?.status || "draft",
@@ -49,15 +54,15 @@ export default function WorkflowSettingsPanel({
   const [archiveDialogOpen, setArchiveDialogOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("settings");
 
-  useEffect(() => {
-    if (workflow) {
-      setFormData({
-        name: workflow.name,
-        description: workflow.description || "",
-        status: workflow.status,
-      });
-    }
-  }, [workflow]);
+  const formData =
+    edited.revision === workflow.revision
+      ? edited
+      : {
+          revision: workflow.revision,
+          name: workflow.name,
+          description: workflow.description,
+          status: workflow.status,
+        };
 
   const handleUpdate = async () => {
     await onUpdate({
@@ -125,6 +130,7 @@ export default function WorkflowSettingsPanel({
                   <Label htmlFor="name">Name</Label>
                   <Input
                     id="name"
+                    maxLength={200}
                     disabled={workflow.can_edit === false}
                     className="mt-1.5"
                     value={formData.name}
@@ -139,6 +145,7 @@ export default function WorkflowSettingsPanel({
                   <Label htmlFor="description">Description</Label>
                   <Textarea
                     id="description"
+                    maxLength={8192}
                     disabled={workflow.can_edit === false}
                     className="mt-1.5"
                     value={formData.description}
@@ -174,15 +181,13 @@ export default function WorkflowSettingsPanel({
                       <span>{workflow?.nodes?.length || 0}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Runs</span>
-                      <span>{workflow?.run_count || 0}</span>
+                      <span className="text-muted-foreground">Revision</span>
+                      <span>{workflow.revision}</span>
                     </div>
-                    {workflow?.last_run_at && (
-                      <div className="flex justify-between">
-                        <span className="text-muted-foreground">Last Run</span>
-                        <span>{formatDate(workflow.last_run_at)}</span>
-                      </div>
-                    )}
+                    <div className="flex justify-between">
+                      <span className="text-muted-foreground">Namespace</span>
+                      <span>{workflow.namespace}</span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -198,7 +203,7 @@ export default function WorkflowSettingsPanel({
               <Button
                 onClick={handleUpdate}
                 className="w-full"
-                disabled={!formData.name}
+                disabled={!formData.name || workflow.can_edit === false}
               >
                 Update Workflow
               </Button>
@@ -221,7 +226,9 @@ export default function WorkflowSettingsPanel({
             className="flex-1 flex flex-col mt-0 overflow-hidden min-h-0"
           >
             <VersionHistory
-              workflowId={workflow?.id}
+              workflow={workflow}
+              mutation={mutation}
+              onParentUpdate={onParentUpdate}
               onRestore={onWorkflowRestore}
               canWrite={workflow.can_edit !== false}
             />
@@ -235,10 +242,9 @@ export default function WorkflowSettingsPanel({
           <AlertDialogHeader>
             <AlertDialogTitle>Archive Workflow</AlertDialogTitle>
             <AlertDialogDescription className="text-foreground/80">
-              Are you sure you want to archive &quot;{workflow?.name}&quot;?
-              {workflowWorkspaceId()
-                ? "The workspace definition will be archived."
-                : "This will also delete all associated Kubernetes resources (Deployments, Services)."}
+              Are you sure you want to archive &quot;{workflow?.name}&quot;? The
+              definition will be archived. Permitted definition history remains
+              readable.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

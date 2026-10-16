@@ -1,6 +1,6 @@
 "use client";
 import { WorkflowScopeBoundary } from "@/components/workflow/WorkflowScopeBoundary";
-import { workflowHref } from "@/lib/workflow-scope";
+import { workflowHref, workflowWorkspaceId } from "@/lib/workflow-scope";
 
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
@@ -10,11 +10,9 @@ import { Logo } from "@/components/ui/logo";
 import {
   getWorkflow,
   getWorkflowVersion,
-  type Workflow,
-  type WorkflowVersion,
   type WorkflowNode,
 } from "@/lib/services/workflow";
-import { toast } from "sonner";
+import { useDirectRead } from "@/lib/hooks/useDirectRequest";
 import CompareCanvas from "@/components/workflow/CompareCanvas";
 import NodeSettingsPanel from "@/components/workflow/NodeSettingsPanel";
 import { useWorkflowStore } from "@/stores/WorkflowStore";
@@ -44,10 +42,32 @@ function WorkflowComparePage() {
   const v1 = searchParams.get("v1");
   const v2 = searchParams.get("v2");
 
-  const [workflow, setWorkflow] = useState<Workflow | null>(null);
-  const [version1, setVersion1] = useState<WorkflowVersion | null>(null);
-  const [version2, setVersion2] = useState<WorkflowVersion | null>(null);
-  const [loading, setLoading] = useState(true);
+  const read = useCallback(
+    async (signal: AbortSignal) => {
+      if (
+        !v1 ||
+        !v2 ||
+        !/^[1-9][0-9]{0,2}$/.test(v1) ||
+        !/^[1-9][0-9]{0,2}$/.test(v2)
+      )
+        throw new Error("Select two valid versions.");
+      const workflow = await getWorkflow(workflowId, signal);
+      // Each workflow read owns the shared workspace policy fence. Keep the
+      // requests sequential so this view does not contend with itself.
+      const version1 = await getWorkflowVersion(workflow, Number(v1), signal);
+      const version2 = await getWorkflowVersion(workflow, Number(v2), signal);
+      return { workflow, version1, version2 };
+    },
+    [workflowId, v1, v2]
+  );
+  const comparison = useDirectRead(
+    workflowWorkspaceId() ? `${workflowId}:${v1}:${v2}` : null,
+    read
+  );
+  const workflow = comparison.data?.workflow;
+  const version1 = comparison.data?.version1;
+  const version2 = comparison.data?.version2;
+  const loading = comparison.loading;
 
   // Settings panel state (centralized for both canvases)
   const [settingsPanelOpen, setSettingsPanelOpen] = useState(false);
@@ -71,7 +91,10 @@ function WorkflowComparePage() {
 
   // Set up the settings handler after versions are loaded
   useEffect(() => {
-    if (!version1 || !version2) return;
+    if (!version1 || !version2) {
+      setSettingsOpenHandler(null);
+      return;
+    }
 
     const allNodes: WorkflowNode[] = [...version1.nodes, ...version2.nodes];
 
@@ -93,36 +116,6 @@ function WorkflowComparePage() {
     setSelectedNodeData(null);
   }, []);
 
-  useEffect(() => {
-    async function loadData() {
-      if (!v1 || !v2) {
-        toast.error("Missing version parameters");
-        router.push(workflowHref(`/dashboard/workflow/${workflowId}`));
-        return;
-      }
-
-      try {
-        const [workflowData, ver1Data, ver2Data] = await Promise.all([
-          getWorkflow(workflowId),
-          getWorkflowVersion(workflowId, parseInt(v1)),
-          getWorkflowVersion(workflowId, parseInt(v2)),
-        ]);
-
-        setWorkflow(workflowData);
-        setVersion1(ver1Data);
-        setVersion2(ver2Data);
-      } catch (error) {
-        console.error("Failed to load versions for comparison:", error);
-        toast.error("Failed to load versions");
-        router.push(workflowHref(`/dashboard/workflow/${workflowId}`));
-      } finally {
-        setLoading(false);
-      }
-    }
-
-    loadData();
-  }, [workflowId, v1, v2, router]);
-
   const handleBack = () => {
     router.push(
       workflowHref(`/dashboard/workflow/${workflowId}?settings=open`)
@@ -143,7 +136,18 @@ function WorkflowComparePage() {
   }
 
   if (!version1 || !version2) {
-    return null;
+    return (
+      <div className="p-6 space-y-3">
+        <p role="alert">
+          Historical definitions are unavailable. Previous comparison data has
+          been cleared.
+        </p>
+        <Button onClick={comparison.retry}>Retry comparison</Button>
+        <Button variant="outline" onClick={handleBack}>
+          Back to definition
+        </Button>
+      </div>
+    );
   }
 
   return (

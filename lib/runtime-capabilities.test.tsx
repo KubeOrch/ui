@@ -187,7 +187,8 @@ describe("deployment availability", () => {
       screen.getByRole("button", { name: "Direct connection" })
     ).toBeDisabled();
   });
-  it("preserves Community child state during JWT refresh and discards it on real logout/account changes", async () => {
+  it("preserves enabled source-page child state during JWT refresh and discards it on real logout/account changes", async () => {
+    route.pathname = "/dashboard/build/editor";
     function Editor() {
       const [value, setValue] = useState("");
       return (

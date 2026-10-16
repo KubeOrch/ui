@@ -1,15 +1,16 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useWorkspaceStore } from "@/stores/WorkspaceStore";
-import { getWorkspace, listWorkspaces } from "@/lib/services/platform";
+import { listWorkspaces } from "@/lib/services/platform";
 import {
   listLegacyWorkflows,
-  migrateWorkflow,
-  type Workflow,
+  archiveLegacyWorkflow,
+  type LegacyWorkflow,
 } from "@/lib/services/workflow";
-import { workflowWorkspaceId } from "@/lib/workflow-scope";
-import { getErrorMessage } from "@/lib/utils/errorHandling";
+import { useWorkflowAuthority } from "@/lib/workflow-authority";
+import { useDirectRead } from "@/lib/hooks/useDirectRequest";
+import { useWorkflowMutation } from "@/lib/hooks/useWorkflowMutation";
+import { workflowWorkspaceId, workflowHref } from "@/lib/workflow-scope";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -19,144 +20,223 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { Workspace } from "@/lib/types/platform";
+import { WorkflowDefinitionForm } from "./WorkspaceNewWorkflow";
 
 export function WorkflowContextControls({
-  reload,
-  onWritePermission,
+  controller,
 }: {
-  reload: () => void;
   onWritePermission?: (allowed: boolean) => void;
+  controller?: ReturnType<typeof useWorkflowMutation>;
 }) {
   const router = useRouter();
+  const workspace = useWorkflowAuthority(state => state.workspace);
   const workspaceId = workflowWorkspaceId();
-  const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
-  const [workspace, setWorkspace] = useState<Workspace>();
-  const [legacy, setLegacy] = useState<Workflow[]>([]);
-  const [chosen, setChosen] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [showTargets, setShowTargets] = useState(false);
-  useEffect(() => {
-    if (!workspaceId && !showTargets) return;
-    let current = true;
-    (async () => {
-      try {
-        if (!workspaceId) {
-          const response = await listWorkspaces({ limit: 100 });
-          if (current) setWorkspaces(response.items);
-          return;
-        }
-        const selected = await getWorkspace(workspaceId);
-        if (!current) return;
-        setWorkspace(selected);
-        onWritePermission?.(selected.role !== "viewer");
-        if (selected.role === "owner" || selected.role === "admin") {
-          const items = await listLegacyWorkflows();
-          if (current) setLegacy(items);
-        }
-      } catch (err) {
-        if (current)
-          setError(getErrorMessage(err, "Unable to load migration choices."));
-      }
-    })();
-    return () => {
-      current = false;
-    };
-  }, [workspaceId, showTargets, onWritePermission]);
-  const migrate = async () => {
-    setBusy(true);
-    setError("");
+  const [showLegacy, setShowLegacy] = useState(false);
+  const [cursor, setCursor] = useState("");
+  const [chosen, setChosen] = useState<LegacyWorkflow>();
+  const [archive, setArchive] = useState<LegacyWorkflow>();
+  const localMutation = useWorkflowMutation();
+  const mutation = controller || localMutation;
+  const readTargets = useCallback(
+    () => listWorkspaces({ limit: 50, ...(cursor ? { cursor } : {}) }),
+    [cursor]
+  );
+  const targets = useDirectRead(
+    workspaceId ? null : `workflow-targets:${cursor}`,
+    readTargets
+  );
+  const readLegacy = useCallback(
+    (signal: AbortSignal) => listLegacyWorkflows(cursor, signal),
+    [cursor]
+  );
+  const legacy = useDirectRead(
+    workspace && workspace.accessScope == null && showLegacy
+      ? `${workspace.id}:legacy:${cursor}`
+      : null,
+    readLegacy
+  );
+  const canReplace =
+    workspace?.accessScope == null &&
+    (workspace?.role === "owner" || workspace?.role === "admin");
+  async function confirmArchive() {
+    if (!archive) return;
+    const record = archive;
     try {
-      await migrateWorkflow(chosen);
-      setLegacy(items => items.filter(item => item.id !== chosen));
-      setChosen("");
-      reload();
-    } catch (err) {
-      setError(
-        getErrorMessage(
-          err,
-          "Migration could not complete. Retry the same workspace."
-        )
+      await mutation.run(
+        record.revision,
+        action => archiveLegacyWorkflow(record.id, action),
+        () => {
+          setArchive(undefined);
+          legacy.retry();
+        }
       );
-    } finally {
-      setBusy(false);
-    }
-  };
+    } catch {}
+  }
+  if (!workspaceId)
+    return (
+      <div className="space-y-3 mb-4">
+        <p className="text-sm text-muted-foreground">
+          Select a workspace explicitly to review definitions. Personal
+          workflows and live execution have been retired.
+        </p>
+        <Label htmlFor="workflow-workspace">Workspace</Label>
+        <Select
+          onValueChange={id =>
+            router.push(
+              `/dashboard/workflow?workspaceId=${encodeURIComponent(id)}`
+            )
+          }
+        >
+          <SelectTrigger id="workflow-workspace">
+            <SelectValue placeholder="Select workspace" />
+          </SelectTrigger>
+          <SelectContent>
+            {targets.data?.items.map(item => (
+              <SelectItem key={item.id} value={item.id}>
+                {item.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {targets.error && (
+          <p role="alert">
+            Unable to load workspace choices.{" "}
+            <Button onClick={targets.retry}>Retry workspaces</Button>
+          </p>
+        )}
+        {targets.data?.pageInfo.hasMore && (
+          <Button
+            variant="outline"
+            onClick={() => setCursor(targets.data!.pageInfo.nextCursor!)}
+          >
+            More workspaces
+          </Button>
+        )}
+      </div>
+    );
   return (
     <div className="space-y-3 mb-4">
       <p className="text-sm text-muted-foreground">
-        {workspaceId
-          ? `Workspace workflows${workspace ? `: ${workspace.name} (${workspace.role})` : ""}. Editing and version history are available; execution requires workspace cluster authorization.`
-          : "Community workflows. Select a workspace explicitly to create or migrate workspace definitions."}
+        Workspace definitions: {workspace?.name} ({workspace?.role}). Editing
+        and version history use each definition&apos;s fixed environment and
+        namespace. Execution, live status and logs are unavailable.
       </p>
-      {workspaceId ? (
+      {workspace?.accessScope == null && (
         <Button
           variant="outline"
-          size="sm"
-          onClick={() => router.push("/dashboard/workflow")}
+          onClick={() => {
+            setShowLegacy(value => !value);
+            setCursor("");
+            setChosen(undefined);
+            setArchive(undefined);
+          }}
+          disabled={mutation.busy || mutation.uncertain}
         >
-          Community workflows
-        </Button>
-      ) : (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setShowTargets(true)}
-        >
-          Choose workspace
+          Original-owner legacy records
         </Button>
       )}
-      {showTargets && !workspaceId && (
-        <div className="space-y-2">
-          <Label htmlFor="workflow-workspace">Workspace</Label>
-          <Select
-            onValueChange={id => {
-              useWorkspaceStore.getState().select(id);
-              router.push(
-                `/dashboard/workflow?workspaceId=${encodeURIComponent(id)}`
-              );
-            }}
-          >
-            <SelectTrigger id="workflow-workspace">
-              <SelectValue placeholder="Select workspace" />
-            </SelectTrigger>
-            <SelectContent>
-              {workspaces.map(item => (
-                <SelectItem key={item.id} value={item.id}>
-                  {item.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+      {showLegacy && (
+        <div className="space-y-3">
+          {legacy.loading && (
+            <p role="status">Loading original-owner metadata...</p>
+          )}
+          {legacy.error && (
+            <p role="alert">
+              Unable to verify legacy ownership.{" "}
+              <Button onClick={legacy.retry}>Retry legacy metadata</Button>
+            </p>
+          )}
+          {legacy.data?.workflows.length === 0 && (
+            <p>No original-owner legacy records.</p>
+          )}
+          {legacy.data?.workflows.map(record => (
+            <div key={record.id} className="rounded-md border p-3 space-y-2">
+              <p className="font-mono text-sm">{record.id}</p>
+              <p className="text-sm">
+                {record.status}; revision {record.revision}; updated{" "}
+                {new Date(record.updated_at).toLocaleString()}
+              </p>
+              {canReplace &&
+                record.status !== "archived" &&
+                record.status !== "quarantined" && (
+                  <Button
+                    variant="outline"
+                    disabled={mutation.busy || mutation.uncertain}
+                    onClick={() => {
+                      setChosen(record);
+                      setArchive(undefined);
+                    }}
+                  >
+                    Fresh replacement
+                  </Button>
+                )}
+              {record.status !== "archived" &&
+                record.status !== "quarantined" && (
+                  <Button
+                    variant="outline"
+                    disabled={mutation.busy || mutation.uncertain}
+                    onClick={() => {
+                      setArchive(record);
+                      setChosen(undefined);
+                    }}
+                  >
+                    Archive legacy record
+                  </Button>
+                )}
+            </div>
+          ))}
+          {legacy.data?.pageInfo.hasMore && (
+            <Button
+              variant="outline"
+              disabled={mutation.busy || mutation.uncertain}
+              onClick={() => setCursor(legacy.data!.pageInfo.nextCursor!)}
+            >
+              More legacy records
+            </Button>
+          )}
+          {chosen && (
+            <WorkflowDefinitionForm
+              controller={mutation}
+              key={chosen.id}
+              legacy={chosen}
+              onCancel={() => setChosen(undefined)}
+              onComplete={id =>
+                router.push(
+                  workflowHref(`/dashboard/workflow/${encodeURIComponent(id)}`)
+                )
+              }
+            />
+          )}
+          {archive && (
+            <div className="space-y-2">
+              <p>
+                Archive {archive.id} and replace its primary graph with a
+                permanent metadata receipt. Old versions and runtime history
+                stay unavailable.
+              </p>
+              <Button
+                disabled={mutation.busy || mutation.uncertain}
+                onClick={confirmArchive}
+              >
+                Confirm legacy archive
+              </Button>
+              <Button
+                variant="outline"
+                disabled={mutation.busy || mutation.uncertain}
+                onClick={() => setArchive(undefined)}
+              >
+                Cancel
+              </Button>
+            </div>
+          )}
+          {mutation.error && <p role="alert">{mutation.error}</p>}
+          {mutation.uncertain && (
+            <Button disabled={mutation.busy} onClick={mutation.retry}>
+              Retry exact action
+            </Button>
+          )}
         </div>
       )}
-      {workspaceId && legacy.length > 0 && (
-        <div className="space-y-2">
-          <Label htmlFor="legacy-workflow">Migrate a workflow you own</Label>
-          <Select value={chosen} onValueChange={setChosen} disabled={busy}>
-            <SelectTrigger id="legacy-workflow">
-              <SelectValue placeholder="Select Community workflow" />
-            </SelectTrigger>
-            <SelectContent>
-              {legacy.map(item => (
-                <SelectItem key={item.id} value={item.id}>
-                  {item.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <p className="text-sm text-muted-foreground">
-            Migration moves the definition and history into this workspace and
-            detaches its legacy cluster. Run active workflows only after
-            establishing workspace cluster authorization.
-          </p>
-          <Button disabled={!chosen || busy} onClick={migrate}>
-            {busy ? "Migrating..." : "Migrate to this workspace"}
-          </Button>
-        </div>
-      )}
-      {error && <p role="alert">{error}</p>}
     </div>
   );
 }

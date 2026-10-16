@@ -1,294 +1,107 @@
 "use client";
-import { WorkflowScopeBoundary } from "@/components/workflow/WorkflowScopeBoundary";
-import { workflowHref, workflowWorkspaceId } from "@/lib/workflow-scope";
-
-import { useEffect, useState, useCallback } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
-import type { Node, Edge } from "reactflow";
-import { toast } from "sonner";
+import { WorkflowScopeBoundary } from "@/components/workflow/WorkflowScopeBoundary";
+import { workflowHref, workflowWorkspaceId } from "@/lib/workflow-scope";
 import {
   getWorkflow,
   saveWorkflow,
-  runWorkflow,
+  updateWorkflow,
   updateWorkflowStatus,
   type Workflow,
   type WorkflowNode,
   type WorkflowEdge,
 } from "@/lib/services/workflow";
+import { workflowDefinitionGraph } from "@/lib/workflow-graph";
+import { workflowRequestIdentity } from "@/lib/workflow-authority";
+import { useDirectRead } from "@/lib/hooks/useDirectRequest";
+import { useWorkflowMutation } from "@/lib/hooks/useWorkflowMutation";
 import { Button } from "@/components/ui/button";
-import { getErrorMessage } from "@/lib/utils/errorHandling";
 import { Logo } from "@/components/ui/logo";
-import { useWorkflowStatusStream } from "@/lib/hooks/useWorkflowStatusStream";
-import { useWorkflowStore } from "@/stores/WorkflowStore";
-import { SecretKeyEntry, EnvVarEntry } from "@/lib/types/nodes";
-
-// Inline loading component for instant display
-const LoadingComponent = () => (
-  <div className="flex items-center justify-center h-screen bg-background">
-    <div className="flex flex-col items-center justify-center gap-4">
-      <Logo width={80} height={80} className="animate-pulse" />
-    </div>
-  </div>
-);
+import { AppLayout } from "@/components/layout/AppLayout";
+import { RetiredDirectView } from "@/components/clusters/RetiredDirectView";
 
 const WorkflowCanvas = dynamic(
   () => import("@/components/workflow/WorkflowCanvas"),
   {
     ssr: false,
-    loading: LoadingComponent,
+    loading: () => (
+      <div className="p-6">
+        <Logo width={80} height={80} />
+      </div>
+    ),
   }
 );
-
 function WorkflowDetailPage() {
   const params = useParams();
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const workflowId = params.id as string;
-  const openSettings = searchParams.get("settings") === "open";
-
-  const [workflow, setWorkflow] = useState<Workflow | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [runStatus, setRunStatus] = useState<string | null>(null);
-  const [nodes, setNodes] = useState<any[]>([]);
-  const [edges, setEdges] = useState<any[]>([]);
-  const [executionLogs, setExecutionLogs] = useState<string[]>([]);
-  const [showLogs, setShowLogs] = useState(false);
-
-  // Real-time workflow status updates via SSE - returns Map<nodeId, status>
-  const { nodeStatuses } = useWorkflowStatusStream(
-    workflowId,
-    !loading && !!workflow && !workflowWorkspaceId()
-  );
-
-  useEffect(() => {
-    loadWorkflow();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [workflowId]);
-
-  // nodeStatuses is passed directly to WorkflowCanvas which handles merging
-
-  const loadWorkflow = async () => {
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const data = await getWorkflow(workflowId);
-      setWorkflow(data);
-      setNodes(data.nodes || []);
-      setEdges(data.edges || []);
-    } catch (error) {
-      setLoadError(
-        getErrorMessage(
-          error,
-          "Unable to load workflow. Check your connection and retry."
-        )
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleSave = async (nodes: any[], edges: any[]) => {
-    try {
-      const response = await saveWorkflow(
-        workflowId,
-        nodes as WorkflowNode[],
-        edges as WorkflowEdge[]
-      );
-      toast.success("Workflow saved successfully");
-      // Use the workflow from save response instead of making another GET request
-      if (response.workflow) {
-        setWorkflow(response.workflow);
-        setNodes(response.workflow.nodes || []);
-        setEdges(response.workflow.edges || []);
-      }
-    } catch (error) {
+  const query = useSearchParams();
+  const id = params.id as string;
+  const [current, setCurrent] = useState<Workflow>();
+  const admittedParent = useRef<Workflow>(undefined);
+  const mutation = useWorkflowMutation();
+  const identity = workflowRequestIdentity();
+  const admitParent = useCallback(
+    (next: Workflow, capturedIdentity: string) => {
+      const latest = admittedParent.current;
       if (
-        (error as { response?: { status?: number } })?.response?.status !== 401
-      ) {
-        toast.error(getErrorMessage(error, "Failed to save workflow"));
-      }
-      throw error;
-    }
-  };
-
-  const handleRun = async (currentNodes: Node[], currentEdges: Edge[]) => {
-    if (workflowWorkspaceId())
-      throw new Error(
-        "Execution requires workspace cluster and namespace authorization. Editing and version history remain available."
-      );
-    setRunStatus(null);
-    // Persist the exact graph being run before publishing a draft.
-    if (workflow?.status === "draft") {
-      await saveWorkflow(
-        workflowId,
-        currentNodes as WorkflowNode[],
-        currentEdges as WorkflowEdge[]
-      );
-    }
-
-    // Auto-publish if in draft mode
-    if (workflow?.status === "draft") {
-      await updateWorkflowStatus(workflowId, "published");
-      // Update local state to reflect published status
-      setWorkflow(prev => (prev ? { ...prev, status: "published" } : null));
-    }
-
-    // Clear previous logs and show the panel
-    setExecutionLogs([]);
-    setShowLogs(true);
-
-    // Collect secret values from store (pass-through to K8s, not stored in DB)
-    // Transform from { nodeId: { entryId: value } } to { nodeId: { keyName: value } }
-    const rawSecretValues = useWorkflowStore.getState().getSecretValues();
-    const secretValues: Record<string, Record<string, string>> = {};
-
-    for (const nodeId of Object.keys(rawSecretValues)) {
-      const node = currentNodes.find(n => n.id === nodeId);
-      if (node?.type === "secret" && node.data?.keys) {
-        const keyEntries = node.data.keys as SecretKeyEntry[];
-        secretValues[nodeId] = {};
-        for (const entry of keyEntries) {
-          const value = rawSecretValues[nodeId][entry.id];
-          if (entry.name && value !== undefined) {
-            secretValues[nodeId][entry.name] = value;
-          }
-        }
-      }
-    }
-
-    // Collect env values from store (pass-through to K8s, not stored in DB)
-    // Transform from { nodeId: { entryId: value } } to { nodeId: { keyName: value } }
-    const rawEnvValues = useWorkflowStore.getState().getEnvValues();
-    const envValues = Object.keys(rawEnvValues).reduce(
-      (acc, nodeId) => {
-        const node = currentNodes.find(n => n.id === nodeId);
-        if (
-          (node?.type === "deployment" || node?.type === "statefulset") &&
-          node.data?.envKeys
-        ) {
-          const keyEntries = node.data.envKeys as EnvVarEntry[];
-          acc[nodeId] = keyEntries.reduce(
-            (envAcc, entry) => {
-              const value = rawEnvValues[nodeId][entry.id];
-              if (entry.name && value !== undefined) {
-                envAcc[entry.name] = value;
-              }
-              return envAcc;
-            },
-            {} as Record<string, string>
-          );
-        }
-        return acc;
-      },
-      {} as Record<string, Record<string, string>>
-    );
-
-    setRunStatus("submitting");
-    let result;
-    try {
-      result = await runWorkflow(workflowId, {
-        secrets: secretValues,
-        envVars: envValues,
-      });
-    } catch (error) {
-      // A lost response does not prove the cluster operation failed.
-      setRunStatus("unknown");
-      throw error;
-    }
-
-    // Update logs from the response
-    if (result.logs && result.logs.length > 0) {
-      setExecutionLogs(result.logs);
-    }
-
-    const status = result.run_id ? result.status : "unknown";
-    setRunStatus(status || "unknown");
-    if (status === "failed") {
-      throw new Error(
-        "Workflow execution failed. Review the execution logs, check your cluster, and retry."
-      );
-    }
-    if (status === "completed") {
-      toast.success("Workflow execution completed");
-    } else if (status === "running" || status === "pending") {
-      toast.info(
-        "Workflow execution started. Follow node status and execution logs for progress."
-      );
-    } else {
-      toast.warning(
-        "Execution status is unavailable. Review the logs and cluster state before retrying."
-      );
-    }
-  };
-
-  const handleStatusChange = async (
-    status: "draft" | "published" | "archived"
-  ) => {
-    try {
-      const result = await updateWorkflowStatus(workflowId, status);
-      if (status === "archived") {
-        if (result.warning) {
-          toast.warning(result.warning);
-        } else {
-          toast.success(
-            workflowWorkspaceId()
-              ? "Workflow archived"
-              : "Workflow archived and K8s resources cleaned up"
-          );
-        }
-        router.push(workflowHref("/dashboard/workflow"));
-      } else {
-        toast.success(
-          `Workflow ${status === "draft" ? "unpublished" : status}`
-        );
-        await loadWorkflow();
-      }
-    } catch {
-      toast.error(`Failed to update workflow status`);
-    }
-  };
-
-  // Use callbacks to prevent unnecessary re-renders
-  const handleNodesChange = useCallback((newNodes: any[]) => {
-    setNodes(newNodes);
-  }, []);
-
-  const handleEdgesChange = useCallback((newEdges: any[]) => {
-    setEdges(newEdges);
-  }, []);
-
-  // Clear the settings query param from URL when settings panel is closed
-  const handleCloseSettings = useCallback(() => {
-    router.replace(workflowHref(`/dashboard/workflow/${workflowId}`), {
-      scroll: false,
-    });
-  }, [router, workflowId]);
-
-  // Close the logs panel
-  const handleCloseLogs = useCallback(() => {
-    setShowLogs(false);
-  }, []);
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-screen bg-background">
-        <div className="flex flex-col items-center justify-center gap-4">
-          <Logo width={80} height={80} className="animate-pulse" />
-          <p className="text-sm text-muted-foreground animate-pulse">
-            Loading workflow...
-          </p>
-        </div>
-      </div>
-    );
+        capturedIdentity !== workflowRequestIdentity() ||
+        next.id !== id ||
+        next.workspace_id !== workflowWorkspaceId() ||
+        (latest &&
+          (next.workspace_id !== latest.workspace_id ||
+            next.environmentId !== latest.environmentId ||
+            next.namespace !== latest.namespace ||
+            next.revision < latest.revision))
+      )
+        return false;
+      // Update before React renders so imperative restore callbacks use the
+      // same admitted revision as every queued parent response.
+      admittedParent.current = next;
+      setCurrent(next);
+      return true;
+    },
+    [id]
+  );
+  const updateParent = useCallback(
+    (next: Workflow) => admitParent(next, identity),
+    [admitParent, identity]
+  );
+  const read = useCallback(
+    async (signal: AbortSignal) => {
+      const capturedIdentity = workflowRequestIdentity();
+      const parent = await getWorkflow(id, signal);
+      if (!signal.aborted) admitParent(parent, capturedIdentity);
+      return parent;
+    },
+    [id, admitParent]
+  );
+  const result = useDirectRead(workflowWorkspaceId() ? id : null, read);
+  const workflow = current;
+  function reload() {
+    result.retry();
   }
-
-  if (loadError || !workflow) {
+  if (!workflowWorkspaceId())
     return (
-      <div className="flex flex-col items-center justify-center h-screen bg-background gap-4">
-        <p role="alert">{loadError || "Workflow not found"}</p>
-        <Button onClick={loadWorkflow}>Retry</Button>
+      <AppLayout>
+        <RetiredDirectView title="Select a workspace definition" />
+      </AppLayout>
+    );
+  if (result.loading)
+    return (
+      <p role="status" className="p-6">
+        Loading permitted workflow definition...
+      </p>
+    );
+  if (result.error || !workflow)
+    return (
+      <div className="p-6 space-y-3">
+        <p role="alert">
+          Unable to verify this definition&apos;s current authority. Refresh
+          access and retry.
+        </p>
+        <Button onClick={reload}>Retry</Button>
         <Button
           variant="outline"
           onClick={() => router.push(workflowHref("/dashboard/workflow"))}
@@ -297,50 +110,91 @@ function WorkflowDetailPage() {
         </Button>
       </div>
     );
+  const visible = {
+    ...workflow,
+    can_edit: workflow.can_edit && !mutation.busy && !mutation.uncertain,
+  };
+  async function save(nodes: WorkflowNode[], edges: WorkflowEdge[]) {
+    if (!visible.can_edit || workflow!.status !== "draft") return;
+    const graph = workflowDefinitionGraph(nodes, edges, workflow!.namespace);
+    await mutation.run(
+      workflow!.revision,
+      action => saveWorkflow(workflow!, graph.nodes, graph.edges, action),
+      value => updateParent(value.workflow)
+    );
   }
-
+  async function changeStatus(status: "draft" | "published" | "archived") {
+    if (!visible.can_edit || workflow!.status === "archived") return;
+    try {
+      await mutation.run(
+        workflow!.revision,
+        action => updateWorkflowStatus(workflow!, status, action),
+        value => {
+          updateParent(value.workflow);
+          if (status === "archived")
+            router.push(workflowHref("/dashboard/workflow"));
+        }
+      );
+    } catch {}
+  }
+  async function saveMetadata(value: Workflow) {
+    if (!visible.can_edit || workflow!.status === "archived") return;
+    await mutation.run(
+      workflow!.revision,
+      action =>
+        updateWorkflow(
+          workflow!,
+          { name: value.name, description: value.description },
+          action
+        ),
+      result => updateParent(result.workflow)
+    );
+  }
   return (
     <div className="h-screen w-full bg-background flex flex-col">
-      {workflowWorkspaceId() && (
-        <p role="status" className="px-4 py-2 text-sm text-muted-foreground">
-          Workspace workflow: editing and version history are available.
-          Execution and live status require workspace cluster and namespace
-          authorization.
-        </p>
+      <p role="status" className="px-4 py-2 text-sm text-muted-foreground">
+        Workspace definition · environment {workflow.environmentId} · namespace{" "}
+        {workflow.namespace} · revision {workflow.revision}. Execution, live
+        status, logs and exec are unavailable.
+      </p>
+      {mutation.error && (
+        <div className="px-4 py-2 space-y-2">
+          <p role="alert">{mutation.error}</p>
+          {mutation.uncertain ? (
+            <Button disabled={mutation.busy} onClick={mutation.retry}>
+              Retry exact action
+            </Button>
+          ) : (
+            <Button onClick={reload}>Reload definition</Button>
+          )}
+        </div>
       )}
-      {!workflowWorkspaceId() &&
-        (runStatus || searchParams.get("run") === "open") && (
-          <p role="status" className="px-4 py-2 text-sm text-muted-foreground">
-            {runStatus
-              ? `Execution status: ${runStatus}`
-              : "Review your workflow and supply any secret values, then select Run."}
-          </p>
-        )}
       <div className="flex-1 min-h-0">
         <WorkflowCanvas
-          workflow={workflow}
-          initialNodes={nodes}
-          initialEdges={edges}
-          nodeStatuses={nodeStatuses}
-          onNodesChange={handleNodesChange}
-          onEdgesChange={handleEdgesChange}
-          onSave={handleSave}
-          onRun={workflowWorkspaceId() ? undefined : handleRun}
-          onStatusChange={handleStatusChange}
-          onArchive={() => handleStatusChange("archived")}
-          onWorkflowUpdate={updated => setWorkflow(updated)}
-          editable={workflow?.status === "draft" && workflow.can_edit !== false}
-          openSettings={openSettings}
-          onCloseSettings={handleCloseSettings}
-          executionLogs={executionLogs}
-          showLogs={showLogs}
-          onCloseLogs={handleCloseLogs}
+          workflow={visible}
+          initialNodes={workflow.nodes}
+          initialEdges={workflow.edges}
+          onSave={(nodes, edges) =>
+            save(nodes as WorkflowNode[], edges as WorkflowEdge[])
+          }
+          onStatusChange={changeStatus}
+          onArchive={() => void changeStatus("archived")}
+          onMetadataSave={saveMetadata}
+          mutation={mutation}
+          onWorkflowUpdate={updateParent}
+          editable={visible.status === "draft" && visible.can_edit}
+          openSettings={query.get("settings") === "open"}
+          onCloseSettings={() =>
+            router.replace(
+              workflowHref(`/dashboard/workflow/${encodeURIComponent(id)}`),
+              { scroll: false }
+            )
+          }
         />
       </div>
     </div>
   );
 }
-
 export default function WorkflowPageBoundary() {
   return <WorkflowScopeBoundary page={WorkflowDetailPage} />;
 }

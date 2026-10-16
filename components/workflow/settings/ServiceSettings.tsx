@@ -3,7 +3,6 @@ import { Globe, Server, Hash, AlertCircle, CheckCircle2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { NodeSettingsConfig } from "../NodeSettingsPanel";
 import { ServiceNodeData } from "@/lib/types/nodes";
-import { ServiceDiagnosticsPanel } from "../ServiceDiagnosticsPanel";
 
 // Status renderer for Service nodes
 function ServiceStatus({ data }: { data: ServiceNodeData; editable: boolean }) {
@@ -175,17 +174,4 @@ export const serviceSettingsConfig: NodeSettingsConfig = {
   statusRenderer: (data, editable) => (
     <ServiceStatus data={data as ServiceNodeData} editable={editable} />
   ),
-  extraContent: (data, { workflowId, nodeId }) => {
-    const serviceData = data as ServiceNodeData;
-    if (serviceData._status && workflowId && nodeId) {
-      return (
-        <ServiceDiagnosticsPanel
-          workflowId={workflowId}
-          nodeId={nodeId}
-          serviceStatus={serviceData._status}
-        />
-      );
-    }
-    return null;
-  },
 };

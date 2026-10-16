@@ -3,219 +3,108 @@ import {
   workflowCollectionPath,
   workflowWorkspaceId,
 } from "@/lib/workflow-scope";
-import { workflowSessionIdentity } from "@/lib/workflow-identity";
+import {
+  workflowRequestIdentity,
+  useWorkflowAuthority,
+  workflowScopeAllows,
+  workflowAuthorityIdentity,
+} from "@/lib/workflow-authority";
+import { useWorkspaceStore } from "@/stores/WorkspaceStore";
+import { useAuthStore } from "@/stores/AuthStore";
+import type { PageInfo } from "@/lib/types/platform";
+import {
+  workflowMetadata,
+  workflowDefinition,
+  workflowSnapshot,
+  workflowMetadataPage,
+  workflowLegacyPage,
+  workflowLegacyMetadata,
+  workflowSnapshotPage,
+} from "@/lib/workflow-response";
 
-async function workflowRequest<T>(request: () => Promise<T>): Promise<T> {
-  const scope = workflowWorkspaceId();
-  const identity = workflowSessionIdentity();
-  const result = await request();
+async function request<T>(read: () => Promise<{ data: T }>): Promise<T> {
+  const base = workflowCollectionPath();
+  const authority = useWorkflowAuthority.getState();
+  const auth = useAuthStore.getState();
   if (
-    scope !== workflowWorkspaceId() ||
-    identity !== workflowSessionIdentity()
+    !auth.isAuthenticated ||
+    !auth.token ||
+    !auth.user?.id ||
+    !authority.workspace ||
+    authority.workspace.id !== workflowWorkspaceId() ||
+    authority.identity !== workflowAuthorityIdentity() ||
+    useWorkspaceStore.getState().activeWorkspaceId !== workflowWorkspaceId() ||
+    authority.denied
+  )
+    throw new Error(
+      "Refresh current workflow workspace access before continuing."
+    );
+  const identity = workflowRequestIdentity();
+  let result: { data: T };
+  try {
+    result = await read();
+  } catch (failure) {
+    const status = (failure as { response?: { status?: number } }).response
+      ?.status;
+    if (
+      identity === workflowRequestIdentity() &&
+      (status === 403 || status === 404)
+    ) {
+      useWorkflowAuthority.setState(state => ({
+        denied: true,
+        generation: state.generation + 1,
+      }));
+    }
+    throw failure;
+  }
+  if (
+    base !== workflowCollectionPath() ||
+    identity !== workflowRequestIdentity()
   ) {
     throw new Error("Workflow context changed; reload the selected workspace.");
   }
-  return result;
+  return result.data;
 }
-
 export interface WorkflowNode {
   id: string;
   type: string;
   position: { x: number; y: number };
-  data: any;
+  data: Record<string, unknown>;
 }
-
 export interface WorkflowEdge {
   id: string;
   source: string;
   target: string;
-  sourceHandle?: string; // source handle ID (for multi-handle nodes like Ingress paths)
-  targetHandle?: string; // target handle ID
+  sourceHandle?: string;
+  targetHandle?: string;
   type?: string;
 }
-
-export interface Workflow {
+export interface WorkflowMetadata {
   id: string;
+  workspace_id: string;
+  environmentId: string;
+  namespace: string;
+  revision: number;
   name: string;
   description: string;
   status: "draft" | "published" | "archived";
-  nodes: WorkflowNode[];
-  edges: WorkflowEdge[];
-  workspace_id?: string;
-  can_edit?: boolean;
+  can_edit: boolean;
   owner_id: string;
-  cluster_id: string;
   created_at: string;
   updated_at: string;
-  run_count: number;
-  success_count: number;
-  failure_count: number;
-  last_run_at?: string;
-  current_version?: number;
-}
-
-export interface CreateWorkflowRequest {
-  name: string;
-  description?: string;
-  cluster_id?: string;
-}
-
-export interface UpdateWorkflowRequest {
-  name?: string;
-  description?: string;
-  nodes?: WorkflowNode[];
-  edges?: WorkflowEdge[];
-}
-
-// Recent workflow summary (lightweight, no nodes/edges)
-export interface RecentWorkflow {
-  id: string;
-  name: string;
-  status: "draft" | "published" | "archived";
   current_version: number;
-  cluster_id: string;
-  updated_at: string;
-  last_run_at?: string;
-  run_count: number;
-  success_count: number;
-  failure_count: number;
-  tags: string[];
 }
-
-// Get recent workflows for dashboard
-export async function getRecentWorkflows(): Promise<RecentWorkflow[]> {
-  const response = await api.get("/dashboard/recent-workflows");
-  return response.data.workflows || [];
+export interface Workflow extends WorkflowMetadata {
+  nodes: WorkflowNode[];
+  edges: WorkflowEdge[];
+  cluster_id: "";
 }
-
-// Dashboard stats types
-export interface StatChange {
-  value: string;
-  change: number;
-  trend: "up" | "down" | "neutral";
-}
-
-export interface DashboardStatsResponse {
-  total_workflows: StatChange;
-  published_workflows: StatChange;
-  total_runs: StatChange;
-  success_rate: StatChange;
-}
-
-// Get dashboard stats with month-over-month changes
-export async function getDashboardStats(): Promise<DashboardStatsResponse> {
-  const response = await api.get("/dashboard/stats");
-  return response.data;
-}
-
-// Create a new workflow
-export async function createWorkflow(data: CreateWorkflowRequest) {
-  const response = await workflowRequest(() =>
-    api.post(workflowCollectionPath(), data)
-  );
-  return response.data;
-}
-
-// List all workflows
-export async function listWorkflows() {
-  const response = await workflowRequest(() =>
-    api.get(workflowCollectionPath())
-  );
-  return response.data.workflows || [];
-}
-
-// Get a specific workflow
-export async function getWorkflow(id: string) {
-  const response = await workflowRequest(() =>
-    api.get(`${workflowCollectionPath()}/${id}`)
-  );
-  return response.data;
-}
-
-// Update a workflow
-export async function updateWorkflow(id: string, data: UpdateWorkflowRequest) {
-  const response = await workflowRequest(() =>
-    api.put(`${workflowCollectionPath()}/${id}`, data)
-  );
-  return response.data;
-}
-
-// Save workflow (update nodes and edges without creating version)
-export async function saveWorkflow(
-  id: string,
-  nodes: WorkflowNode[],
-  edges: WorkflowEdge[],
-  description?: string
-) {
-  const response = await workflowRequest(() =>
-    api.post(`${workflowCollectionPath()}/${id}/save`, {
-      nodes,
-      edges,
-      description,
-    })
-  );
-  return response.data;
-}
-
-export interface RunWorkflowResponse {
-  message: string;
-  run_id: string;
-  status: string;
-  logs: string[];
-}
-
-// Run workflow (creates version and executes)
-export async function runWorkflow(
-  id: string,
-  triggerData?: Record<string, any>
-): Promise<RunWorkflowResponse> {
-  const response = await workflowRequest(() =>
-    api.post(`${workflowCollectionPath()}/${id}/run`, {
-      trigger_data: triggerData || {},
-    })
-  );
-  return response.data;
-}
-
-// Delete a workflow
-export async function deleteWorkflow(id: string) {
-  const response = await workflowRequest(() =>
-    api.delete(`${workflowCollectionPath()}/${id}`)
-  );
-  return response.data;
-}
-
-// Clone a workflow
-export async function cloneWorkflow(id: string, newName: string) {
-  const response = await workflowRequest(() =>
-    api.post(`${workflowCollectionPath()}/${id}/clone`, { name: newName })
-  );
-  return response.data;
-}
-
-// Update workflow status
-export async function updateWorkflowStatus(
-  id: string,
-  status: "draft" | "published" | "archived"
-) {
-  const response = await workflowRequest(() =>
-    api.put(`${workflowCollectionPath()}/${id}/status`, { status })
-  );
-  return response.data;
-}
-
-// Get workflow runs
-export async function getWorkflowRuns(id: string, limit: number = 10) {
-  const response = await workflowRequest(() =>
-    api.get(`${workflowCollectionPath()}/${id}/runs?limit=${limit}`)
-  );
-  return response.data.runs || [];
-}
-
-// Version types
 export interface WorkflowVersion {
   id: string;
+  workspace_id: string;
   workflow_id: string;
+  environmentId: string;
+  namespace: string;
   version: number;
   nodes: WorkflowNode[];
   edges: WorkflowEdge[];
@@ -225,136 +114,337 @@ export interface WorkflowVersion {
   created_at: string;
   created_by: string;
   restored_from?: number;
-  is_automatic: boolean;
-  run_id?: string;
-  run_status?: "running" | "completed" | "failed";
 }
-
 export interface VersionsResponse {
   versions: WorkflowVersion[];
   total: number;
   page: number;
   limit: number;
 }
-
-export interface NodeDiff {
-  node_id: string;
-  type: string;
-  old_data?: Record<string, any>;
-  new_data?: Record<string, any>;
+export interface WorkflowPage {
+  workflows: WorkflowMetadata[];
+  pageInfo: PageInfo;
 }
-
-export interface EdgeDiff {
-  edge_id: string;
-  source: string;
-  target: string;
-  sourceHandle?: string;
-  targetHandle?: string;
+export interface LegacyWorkflow {
+  id: string;
+  created_at: string;
+  updated_at: string;
+  revision: number;
+  status: "unassigned" | "unattributed" | "quarantined" | "archived";
 }
-
-export interface VersionDiff {
-  from_version: number;
-  to_version: number;
-  added_nodes: NodeDiff[];
-  removed_nodes: NodeDiff[];
-  modified_nodes: NodeDiff[];
-  added_edges: EdgeDiff[];
-  removed_edges: EdgeDiff[];
+export interface LegacyWorkflowPage {
+  workflows: LegacyWorkflow[];
+  pageInfo: PageInfo;
 }
-
-// Get workflow versions with pagination
+export interface CreateWorkflowRequest {
+  name: string;
+  description?: string;
+  environmentId: string;
+  namespace: string;
+}
+export interface UpdateWorkflowRequest {
+  name?: string;
+  description?: string;
+  nodes?: WorkflowNode[];
+  edges?: WorkflowEdge[];
+}
+export interface WorkflowMutation {
+  revision: number;
+  key: string;
+  signal?: AbortSignal;
+}
+export interface WorkflowResult {
+  id?: string;
+  message?: string;
+  workflow: Workflow;
+  version?: WorkflowVersion;
+}
+const headers = (action: WorkflowMutation) => ({
+  signal: action.signal,
+  headers: {
+    "If-Match": String(action.revision),
+    "Idempotency-Key": action.key,
+  },
+});
+const item = (id: string) =>
+  `${workflowCollectionPath()}/${encodeURIComponent(id)}`;
+function validateAuthority<
+  T extends { workspace_id?: string; environmentId: string; namespace: string },
+>(value: T): T {
+  const workspace = useWorkflowAuthority.getState().workspace;
+  if (
+    value.workspace_id !== workflowWorkspaceId() ||
+    (workspace && !workflowScopeAllows(workspace, value)) ||
+    (workspace &&
+      "can_edit" in value &&
+      value.can_edit === true &&
+      !["owner", "admin", "operator", "member"].includes(workspace.role))
+  ) {
+    throw new Error(
+      "Workflow authority changed; refresh access before continuing."
+    );
+  }
+  return value;
+}
+type Binding = Pick<WorkflowMetadata, "environmentId" | "namespace"> & {
+  id?: string;
+};
+async function mutationResult(
+  read: () => Promise<{ data: WorkflowResult }>,
+  binding: Binding,
+  action: WorkflowMutation
+): Promise<WorkflowResult> {
+  const result = await request(read);
+  const workflow = validateAuthority(
+    workflowDefinition(result.workflow, binding)
+  );
+  if (
+    (workflow.revision <= action.revision && binding.id) ||
+    (result.id !== undefined && result.id !== workflow.id)
+  )
+    throw new Error(
+      "Workflow mutation revision is unavailable. Retry the exact action."
+    );
+  if (result.version) workflowSnapshot(result.version, workflow);
+  return result;
+}
+export async function listWorkflows(
+  cursor = "",
+  signal?: AbortSignal
+): Promise<WorkflowPage> {
+  const result = workflowMetadataPage(
+    await request(() =>
+      api.get<WorkflowPage>(workflowCollectionPath(), {
+        params: { limit: 20, ...(cursor ? { cursor } : {}) },
+        signal,
+      })
+    )
+  );
+  result.workflows.forEach(value => validateAuthority(value));
+  return result;
+}
+export async function getWorkflow(
+  id: string,
+  signal?: AbortSignal
+): Promise<Workflow> {
+  const result = validateAuthority(
+    workflowDefinition(
+      await request(() => api.get<Workflow>(item(id), { signal }))
+    )
+  );
+  if (result.id !== id) throw new Error("Workflow identity is unavailable.");
+  return result;
+}
+export function createWorkflow(
+  data: CreateWorkflowRequest,
+  action: WorkflowMutation
+) {
+  return mutationResult(
+    () =>
+      api.post<WorkflowResult>(workflowCollectionPath(), data, headers(action)),
+    data,
+    action
+  );
+}
+export function updateWorkflow(
+  parent: WorkflowMetadata,
+  data: UpdateWorkflowRequest,
+  action: WorkflowMutation
+) {
+  return mutationResult(
+    () => api.put<WorkflowResult>(item(parent.id), data, headers(action)),
+    parent,
+    action
+  );
+}
+export function saveWorkflow(
+  parent: WorkflowMetadata,
+  nodes: WorkflowNode[],
+  edges: WorkflowEdge[],
+  action: WorkflowMutation
+) {
+  return mutationResult(
+    () =>
+      api.post<WorkflowResult>(
+        `${item(parent.id)}/save`,
+        { nodes, edges },
+        headers(action)
+      ),
+    parent,
+    action
+  );
+}
+export function cloneWorkflow(
+  parent: WorkflowMetadata,
+  name: string,
+  action: WorkflowMutation
+) {
+  return mutationResult(
+    () =>
+      api.post<WorkflowResult>(
+        `${item(parent.id)}/clone`,
+        { name },
+        headers(action)
+      ),
+    { environmentId: parent.environmentId, namespace: parent.namespace },
+    action
+  );
+}
+export function updateWorkflowStatus(
+  parent: WorkflowMetadata,
+  status: WorkflowMetadata["status"],
+  action: WorkflowMutation
+) {
+  return mutationResult(
+    () =>
+      api.put<WorkflowResult>(
+        `${item(parent.id)}/status`,
+        { status },
+        headers(action)
+      ),
+    parent,
+    action
+  );
+}
 export async function getWorkflowVersions(
-  workflowId: string,
-  page: number = 1,
-  limit: number = 10
+  parent: WorkflowMetadata,
+  page = 1,
+  limit = 10,
+  signal?: AbortSignal
 ): Promise<VersionsResponse> {
-  const response = await workflowRequest(() =>
-    api.get(
-      `${workflowCollectionPath()}/${workflowId}/versions?page=${page}&limit=${limit}`
-    )
+  workflowMetadata(parent);
+  const result = workflowSnapshotPage(
+    await request(() =>
+      api.get<VersionsResponse>(`${item(parent.id)}/versions`, {
+        params: { page, limit },
+        signal,
+      })
+    ),
+    parent,
+    page,
+    limit
   );
-  return response.data;
+  result.versions.forEach(value => validateAuthority(value));
+  return result;
 }
-
-// Get a specific version
 export async function getWorkflowVersion(
-  workflowId: string,
-  version: number
-): Promise<WorkflowVersion> {
-  const response = await workflowRequest(() =>
-    api.get(`${workflowCollectionPath()}/${workflowId}/versions/${version}`)
-  );
-  return response.data;
-}
-
-// Create a manual version
-export async function createWorkflowVersion(
-  workflowId: string,
-  data: { name?: string; tag?: string; description?: string }
-): Promise<{ message: string; version: WorkflowVersion }> {
-  const response = await workflowRequest(() =>
-    api.post(`${workflowCollectionPath()}/${workflowId}/versions`, data)
-  );
-  return response.data;
-}
-
-// Update version metadata
-export async function updateWorkflowVersion(
-  workflowId: string,
+  parent: WorkflowMetadata,
   version: number,
-  data: { name?: string; tag?: string; description?: string }
-): Promise<{ message: string; version: WorkflowVersion }> {
-  const response = await workflowRequest(() =>
-    api.put(
-      `${workflowCollectionPath()}/${workflowId}/versions/${version}`,
-      data
+  signal?: AbortSignal
+): Promise<WorkflowVersion> {
+  workflowMetadata(parent);
+  return validateAuthority(
+    workflowSnapshot(
+      await request(() =>
+        api.get<WorkflowVersion>(`${item(parent.id)}/versions/${version}`, {
+          signal,
+        })
+      ),
+      parent,
+      version
     )
   );
-  return response.data;
 }
-
-// Restore a previous version
-export async function restoreWorkflowVersion(
-  workflowId: string,
-  version: number
-): Promise<{ message: string; version: WorkflowVersion; workflow: Workflow }> {
-  const response = await workflowRequest(() =>
-    api.post(
-      `${workflowCollectionPath()}/${workflowId}/versions/${version}/restore`
+export function createWorkflowVersion(
+  parent: WorkflowMetadata,
+  data: { name?: string; tag?: string; description?: string },
+  action: WorkflowMutation
+) {
+  return mutationResult(
+    () =>
+      api.post<WorkflowResult>(
+        `${item(parent.id)}/versions`,
+        data,
+        headers(action)
+      ),
+    parent,
+    action
+  );
+}
+export function updateWorkflowVersion(
+  parent: WorkflowMetadata,
+  version: number,
+  data: { name?: string; tag?: string; description?: string },
+  action: WorkflowMutation
+) {
+  return mutationResult(
+    () =>
+      api.put<WorkflowResult>(
+        `${item(parent.id)}/versions/${version}`,
+        data,
+        headers(action)
+      ),
+    parent,
+    action
+  );
+}
+export function restoreWorkflowVersion(
+  parent: WorkflowMetadata,
+  version: number,
+  action: WorkflowMutation
+) {
+  return mutationResult(
+    () =>
+      api.post<WorkflowResult>(
+        `${item(parent.id)}/versions/${version}/restore`,
+        {},
+        headers(action)
+      ),
+    parent,
+    action
+  );
+}
+export async function listLegacyWorkflows(
+  cursor = "",
+  signal?: AbortSignal
+): Promise<LegacyWorkflowPage> {
+  return workflowLegacyPage(
+    await request(() =>
+      api.get<LegacyWorkflowPage>(`${workflowCollectionPath()}/legacy`, {
+        params: { limit: 20, ...(cursor ? { cursor } : {}) },
+        signal,
+      })
     )
   );
-  return response.data;
 }
-
-// Compare two versions
-export async function compareWorkflowVersions(
-  workflowId: string,
-  v1: number,
-  v2: number
-): Promise<VersionDiff> {
-  const response = await workflowRequest(() =>
-    api.get(
-      `${workflowCollectionPath()}/${workflowId}/versions/compare?v1=${v1}&v2=${v2}`
+export function migrateWorkflow(
+  data: CreateWorkflowRequest & {
+    workflow_id: string;
+    nodes: WorkflowNode[];
+    edges: WorkflowEdge[];
+  },
+  action: WorkflowMutation
+) {
+  return mutationResult(
+    () =>
+      api.post<WorkflowResult>(
+        `${workflowCollectionPath()}/migrate`,
+        data,
+        headers(action)
+      ),
+    { ...data, id: data.workflow_id },
+    action
+  );
+}
+export async function archiveLegacyWorkflow(
+  id: string,
+  action: WorkflowMutation
+) {
+  const result = await request(() =>
+    api.post<{ workflow: LegacyWorkflow }>(
+      `${workflowCollectionPath()}/legacy/${encodeURIComponent(id)}/archive`,
+      {},
+      headers(action)
     )
   );
-  return response.data;
-}
-
-export async function listLegacyWorkflows(): Promise<Workflow[]> {
-  if (!workflowWorkspaceId()) return [];
-  const response = await workflowRequest(() =>
-    api.get(`${workflowCollectionPath()}/legacy`)
-  );
-  return response.data.workflows || [];
-}
-
-export async function migrateWorkflow(
-  workflowId: string
-): Promise<{ workflow: Workflow }> {
-  if (!workflowWorkspaceId())
-    throw new Error("Select a target workspace first.");
-  const response = await workflowRequest(() =>
-    api.post(`${workflowCollectionPath()}/migrate`, { workflow_id: workflowId })
-  );
-  return response.data;
+  const workflow = workflowLegacyMetadata(result.workflow);
+  if (
+    workflow.id !== id ||
+    workflow.status !== "archived" ||
+    workflow.revision !== 1
+  )
+    throw new Error(
+      "Legacy workflow archive confirmation is unavailable. Retry the exact action."
+    );
+  return { workflow };
 }

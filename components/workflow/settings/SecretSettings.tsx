@@ -1,20 +1,12 @@
-import React, { useCallback, useMemo, useState } from "react";
-import {
-  CheckCircle2,
-  AlertCircle,
-  Plus,
-  X,
-  Lock,
-  Eye,
-  EyeOff,
-} from "lucide-react";
+import React from "react";
+import { CheckCircle2, AlertCircle, Plus, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NodeSettingsConfig } from "../NodeSettingsPanel";
 import { SecretNodeData, SecretKeyEntry } from "@/lib/types/nodes";
-import { useWorkflowStore, WorkflowNodeData } from "@/stores/WorkflowStore";
+import { useWorkflowStore } from "@/stores/WorkflowStore";
 
 // Generate a stable unique ID for a key entry
 const generateKeyId = () =>
@@ -68,7 +60,7 @@ function SecretStatus({ data }: { data: SecretNodeData }) {
   );
 }
 
-// Secret keys editor component
+// Only key names belong to a definition; execution values are unavailable.
 function SecretKeysEditor({
   data,
   nodeId,
@@ -78,155 +70,62 @@ function SecretKeysEditor({
   nodeId: string;
   editable: boolean;
 }) {
-  const {
-    updateNodeData,
-    secretValues: allSecretValues,
-    setSecretValue,
-    removeSecretKey,
-  } = useWorkflowStore();
-  const keys = useMemo(() => data.keys || [], [data.keys]);
-
-  // Get secret values for this node from store (not stored in DB)
-  const secretValues = allSecretValues[nodeId] || {};
-  const [showValues, setShowValues] = useState<Record<string, boolean>>({});
-
-  const handleKeyNameChange = useCallback(
-    (entryId: string, newName: string) => {
-      const newKeys = keys.map(entry =>
-        entry.id === entryId ? { ...entry, name: newName } : entry
-      );
-      updateNodeData(nodeId, {
-        ...data,
-        keys: newKeys,
-      } as unknown as WorkflowNodeData);
-      // No need to rename in store since we key by entry.id, not name
-    },
-    [data, keys, nodeId, updateNodeData]
-  );
-
-  const handleValueChange = useCallback(
-    (entryId: string, value: string) => {
-      setSecretValue(nodeId, entryId, value);
-    },
-    [nodeId, setSecretValue]
-  );
-
-  const handleAddKey = useCallback(() => {
-    const newEntry: SecretKeyEntry = {
-      id: generateKeyId(),
-      name: "", // Start with empty name
-    };
-    updateNodeData(nodeId, {
-      ...data,
-      keys: [...keys, newEntry],
-    } as unknown as WorkflowNodeData);
-    // Initialize empty value in store (keyed by entry.id)
-    setSecretValue(nodeId, newEntry.id, "");
-  }, [data, keys, nodeId, updateNodeData, setSecretValue]);
-
-  const handleRemoveKey = useCallback(
-    (entryId: string) => {
-      // Prevent removing the last key - must have at least 1
-      if (keys.length <= 1) return;
-      const newKeys = keys.filter(entry => entry.id !== entryId);
-      updateNodeData(nodeId, {
-        ...data,
-        keys: newKeys,
-      } as unknown as WorkflowNodeData);
-      removeSecretKey(nodeId, entryId);
-    },
-    [data, keys, nodeId, updateNodeData, removeSecretKey]
-  );
-
-  const toggleShowValue = useCallback((entryId: string) => {
-    setShowValues(prev => ({ ...prev, [entryId]: !prev[entryId] }));
-  }, []);
-
+  const updateNodeData = useWorkflowStore(state => state.updateNodeData);
+  const keys = data.keys || [];
+  function update(next: SecretKeyEntry[]) {
+    updateNodeData(nodeId, { ...data, keys: next });
+  }
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Lock className="h-4 w-4 text-muted-foreground" />
-          <h3 className="text-sm font-semibold">Secret Data</h3>
-        </div>
+        <h3 className="text-sm font-semibold">Secret key names</h3>
         {editable && (
-          <Button size="sm" variant="outline" onClick={handleAddKey}>
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => update([...keys, { id: generateKeyId(), name: "" }])}
+          >
             <Plus className="h-3 w-3 mr-1" />
             Add Key
           </Button>
         )}
       </div>
-
-      <div className="rounded-md bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 p-3">
-        <p className="text-xs text-amber-700 dark:text-amber-400">
-          <strong>Security Note:</strong> Secret values are sent directly to
-          Kubernetes when the workflow runs. Only key names are stored in the
-          workflow data.
-        </p>
-      </div>
-
-      <div className="space-y-3">
-        {keys.length === 0 ? (
-          <div className="text-center py-6 text-muted-foreground text-sm border border-dashed rounded-md">
-            No secret keys. Click &quot;Add Key&quot; to create one.
-          </div>
-        ) : (
-          keys.map(entry => (
-            <div key={entry.id} className="p-3 border rounded-md space-y-2">
-              <div className="flex items-center gap-2">
-                <Label className="text-xs text-muted-foreground w-12">
-                  Key
-                </Label>
-                <Input
-                  value={entry.name}
-                  placeholder="SECRET_KEY"
-                  onChange={e => handleKeyNameChange(entry.id, e.target.value)}
-                  disabled={!editable}
-                  className="h-8 text-sm font-mono"
-                />
-                {editable && keys.length > 1 && (
-                  <Button
-                    size="icon"
-                    variant="ghost"
-                    className="h-8 w-8 shrink-0"
-                    onClick={() => handleRemoveKey(entry.id)}
-                  >
-                    <X className="h-4 w-4" />
-                  </Button>
-                )}
-              </div>
-              <div className="flex items-center gap-2">
-                <Label className="text-xs text-muted-foreground w-12">
-                  Value
-                </Label>
-                <div className="flex-1 relative">
-                  <Input
-                    type={showValues[entry.id] ? "text" : "password"}
-                    value={secretValues[entry.id] || ""}
-                    placeholder="Enter secret value..."
-                    onChange={e => handleValueChange(entry.id, e.target.value)}
-                    disabled={!editable}
-                    className="h-8 text-sm font-mono pr-10"
-                  />
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    className="h-6 w-6 absolute right-1 top-1"
-                    onClick={() => toggleShowValue(entry.id)}
-                  >
-                    {showValues[entry.id] ? (
-                      <EyeOff className="h-3 w-3" />
-                    ) : (
-                      <Eye className="h-3 w-3" />
-                    )}
-                  </Button>
-                </div>
-              </div>
-            </div>
-          ))
-        )}
-      </div>
+      <p className="text-sm text-muted-foreground">
+        Secret values and workflow execution are unavailable. This definition
+        stores key names only.
+      </p>
+      {keys.map(entry => (
+        <div key={entry.id} className="flex items-center gap-2">
+          <Label className="sr-only" htmlFor={entry.id}>
+            Secret key name
+          </Label>
+          <Input
+            id={entry.id}
+            value={entry.name}
+            disabled={!editable}
+            placeholder="SECRET_KEY"
+            onChange={event =>
+              update(
+                keys.map(key =>
+                  key.id === entry.id
+                    ? { ...key, name: event.target.value }
+                    : key
+                )
+              )
+            }
+          />
+          {editable && (
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Remove secret key name"
+              onClick={() => update(keys.filter(key => key.id !== entry.id))}
+            >
+              <X className="h-4 w-4" />
+            </Button>
+          )}
+        </div>
+      ))}
     </div>
   );
 }

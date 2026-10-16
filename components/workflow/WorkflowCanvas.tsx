@@ -1,13 +1,7 @@
 "use client";
 import { workflowHref, workflowWorkspaceId } from "@/lib/workflow-scope";
 
-import React, {
-  useCallback,
-  useState,
-  useEffect,
-  useRef,
-  useMemo,
-} from "react";
+import React, { useCallback, useState, useEffect, useMemo } from "react";
 import ReactFlow, {
   Node,
   Edge,
@@ -24,11 +18,9 @@ import "reactflow/dist/style.css";
 import { debounce } from "lodash-es";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Plus, Save, Rocket, Settings, ArrowLeft, Edit } from "lucide-react";
+import { Plus, Save, Settings, ArrowLeft, Edit } from "lucide-react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
-import { getErrorMessage } from "@/lib/utils/errorHandling";
-import { useLegacySurfaceAvailability } from "@/lib/runtime-capabilities";
 import { useWorkflowStore, WorkflowNodeData } from "@/stores/WorkflowStore";
 import DeploymentNode from "./DeploymentNode";
 import ServiceNode from "./ServiceNode";
@@ -66,9 +58,10 @@ import {
 import NodeSettingsPanel from "./NodeSettingsPanel";
 import WorkflowSettingsPanel from "./WorkflowSettingsPanel";
 import CommandPalette from "./CommandPalette";
-import { MiniLogsPanel } from "./MiniLogsPanel";
-import { Workflow, updateWorkflow } from "@/lib/services/workflow";
+import { Workflow, WorkflowEdge } from "@/lib/services/workflow";
 import { TemplateMetadata } from "@/lib/services/templates";
+import type { useWorkflowMutation } from "@/lib/hooks/useWorkflowMutation";
+import { workflowNodeTypes, hydrateWorkflowLinks } from "@/lib/workflow-graph";
 
 const nodeTypes = {
   deployment: DeploymentNode,
@@ -90,47 +83,47 @@ interface WorkflowCanvasProps {
   workflow?: Workflow | null;
   initialNodes?: Node[];
   initialEdges?: Edge[];
-  nodeStatuses?: Map<string, any>; // Real-time status updates from SSE
   onNodesChange?: (nodes: Node[]) => void;
   onEdgesChange?: (edges: Edge[]) => void;
   onSave?: (nodes: Node[], edges: Edge[]) => Promise<void>;
-  onRun?: (nodes: Node[], edges: Edge[]) => Promise<void>;
   onStatusChange?: (status: "draft" | "published") => Promise<void>;
   onArchive?: () => void;
-  onWorkflowUpdate?: (updated: Workflow) => void;
+  onWorkflowUpdate?: (updated: Workflow) => boolean | void;
+  onMetadataSave?: (updated: Workflow) => Promise<void>;
+  mutation?: ReturnType<typeof useWorkflowMutation>;
   editable?: boolean;
   openSettings?: boolean;
   onCloseSettings?: () => void;
-  executionLogs?: string[];
-  showLogs?: boolean;
-  onCloseLogs?: () => void;
 }
 
 function WorkflowCanvasContent({
   workflow,
   initialNodes = [],
   initialEdges = [],
-  nodeStatuses,
   onNodesChange: onNodesChangeProp,
   onEdgesChange: onEdgesChangeProp,
   onSave,
-  onRun,
   onStatusChange,
   onArchive,
   onWorkflowUpdate,
+  onMetadataSave,
+  mutation,
   editable = true,
   openSettings = false,
   onCloseSettings,
-  executionLogs = [],
-  showLogs = false,
-  onCloseLogs,
 }: WorkflowCanvasProps) {
   const router = useRouter();
-  const execution = useLegacySurfaceAvailability("workflows");
-  const [nodes, setNodes, onNodesChange] = useNodesState([]);
-  const [edges, setEdges, onEdgesChange] = useEdgesState([]);
-  const [nodeId, setNodeId] = useState(1);
-  const [isDeploying, setIsDeploying] = useState(false);
+  const [initialPresentation] = useState(() =>
+    hydrateWorkflowLinks(initialNodes, initialEdges as WorkflowEdge[])
+  );
+  const [nodes, setNodes, onNodesChange] = useNodesState(initialPresentation);
+  const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
+  const [nodeId, setNodeId] = useState(() =>
+    initialNodes.reduce((largest, node) => {
+      const match = node.id.match(/^node-(\d+)$/);
+      return match ? Math.max(largest, Number(match[1]) + 1) : largest;
+    }, 1)
+  );
   const [isSaving, setIsSaving] = useState(false);
   const [settingsPanelOpen, setSettingsPanelOpen] = useState(false);
   const [workflowSettingsOpen, setWorkflowSettingsOpen] = useState(false);
@@ -144,70 +137,14 @@ function WorkflowCanvasContent({
     updateNodeData,
     setEditable,
   } = useWorkflowStore();
-  const isInitializedRef = useRef(false);
-  const [initialSnapshot, setInitialSnapshot] = useState<string>("");
-
-  // Calculate next node ID from existing nodes
-  const getNextNodeId = useCallback((existingNodes: Node[]) => {
-    let maxId = 0;
-    existingNodes.forEach(node => {
-      const match = node.id.match(/^node-(\d+)$/);
-      if (match) {
-        const num = parseInt(match[1], 10);
-        if (num > maxId) maxId = num;
-      }
-    });
-    return maxId + 1;
-  }, []);
-
-  // Initialize with provided nodes and edges when they become available
-  useEffect(() => {
-    if (!isInitializedRef.current) {
-      setNodes(initialNodes);
-      setEdges(initialEdges);
-      setNodeId(getNextNodeId(initialNodes));
-      // Always set initial snapshot, even for empty workflows
-      setInitialSnapshot(
-        JSON.stringify({ nodes: initialNodes, edges: initialEdges })
-      );
-      // Mark as initialized even for empty workflows
-      isInitializedRef.current = true;
-    }
-  }, [initialNodes, initialEdges, setNodes, setEdges, getNextNodeId]);
-
-  // Merge real-time status updates from SSE into nodes
-  useEffect(() => {
-    if (nodeStatuses && nodeStatuses.size > 0 && isInitializedRef.current) {
-      setNodes(currentNodes =>
-        currentNodes.map(node => {
-          const newStatus = nodeStatuses.get(node.id);
-          if (newStatus) {
-            return {
-              ...node,
-              data: {
-                ...node.data,
-                _status: newStatus,
-              },
-            };
-          }
-          return node;
-        })
-      );
-    }
-  }, [nodeStatuses, setNodes]);
+  const [initialSnapshot, setInitialSnapshot] = useState(() =>
+    JSON.stringify({ nodes: initialPresentation, edges: initialEdges })
+  );
 
   // Sync editable state to store for node components to access
   useEffect(() => {
     setEditable(editable);
   }, [editable, setEditable]);
-
-  // Open workflow settings panel if openSettings prop is true
-  useEffect(() => {
-    if (openSettings) {
-      setWorkflowSettingsOpen(true);
-      setSettingsPanelOpen(false); // Close node settings when opening workflow settings
-    }
-  }, [openSettings]);
 
   // Check if there are unsaved changes by comparing with initial snapshot
   const hasChanges = useMemo(() => {
@@ -216,23 +153,26 @@ function WorkflowCanvasContent({
     return currentSnapshot !== initialSnapshot;
   }, [nodes, edges, initialSnapshot]);
 
-  // Create debounced callbacks using useRef to maintain stability
-  const debouncedNodesChange = useRef(
-    debounce((nodes: Node[]) => {
-      onNodesChangeProp?.(nodes);
-    }, 300)
-  ).current;
-
-  const debouncedEdgesChange = useRef(
-    debounce((edges: Edge[]) => {
-      onEdgesChangeProp?.(edges);
-    }, 300)
-  ).current;
+  const debouncedNodesChange = useMemo(
+    () => debounce((nodes: Node[]) => onNodesChangeProp?.(nodes), 300),
+    [onNodesChangeProp]
+  );
+  const debouncedEdgesChange = useMemo(
+    () => debounce((edges: Edge[]) => onEdgesChangeProp?.(edges), 300),
+    [onEdgesChangeProp]
+  );
 
   // Notify parent of changes with debouncing
   useEffect(() => {
     debouncedNodesChange(nodes);
   }, [nodes, debouncedNodesChange]);
+  useEffect(
+    () => () => {
+      debouncedNodesChange.cancel();
+      debouncedEdgesChange.cancel();
+    },
+    [debouncedNodesChange, debouncedEdgesChange]
+  );
 
   useEffect(() => {
     debouncedEdgesChange(edges);
@@ -343,15 +283,8 @@ function WorkflowCanvasContent({
     };
   }, [setNodes, setNodeUpdateHandler, setSettingsOpenHandler]);
 
-  // Keep selectedNodeData in sync when nodes are updated (e.g. from SSE)
-  useEffect(() => {
-    if (selectedNodeId && settingsPanelOpen) {
-      const updatedNode = nodes.find(n => n.id === selectedNodeId);
-      if (updatedNode?.data) {
-        setSelectedNodeData(updatedNode.data as WorkflowNodeData);
-      }
-    }
-  }, [nodes, selectedNodeId, settingsPanelOpen]);
+  const selectedData =
+    nodes.find(node => node.id === selectedNodeId)?.data || selectedNodeData;
 
   // Validate connections - only allow valid Kubernetes resource relationships
   const isValidConnection = useCallback(
@@ -1688,6 +1621,12 @@ function WorkflowCanvasContent({
 
   const handleSelectTemplate = useCallback(
     (template: TemplateMetadata) => {
+      if (!workflowNodeTypes.has(template.name) || template.isPlugin) {
+        toast.error(
+          "This component cannot be saved as a namespaced workflow definition in this phase."
+        );
+        return;
+      }
       const nodeIdStr = `node-${nodeId}`;
 
       // Create node based on template type
@@ -1702,7 +1641,7 @@ function WorkflowCanvasContent({
           data: {
             id: nodeIdStr,
             name: `deployment-${nodeId}`,
-            namespace: "default",
+            namespace: workflow?.namespace || "",
             image: "",
             replicas: 1,
             port: 8080,
@@ -1721,7 +1660,7 @@ function WorkflowCanvasContent({
           data: {
             id: nodeIdStr,
             name: `service-${nodeId}`,
-            namespace: "default",
+            namespace: workflow?.namespace || "",
             serviceType: "ClusterIP",
             targetApp: "",
             port: 80,
@@ -1745,7 +1684,7 @@ function WorkflowCanvasContent({
           data: {
             id: nodeIdStr,
             name: `ingress-${nodeId}`,
-            namespace: "default",
+            namespace: workflow?.namespace || "",
             host: "",
             paths: [initialPath],
             ingressClassName: "nginx",
@@ -1764,7 +1703,7 @@ function WorkflowCanvasContent({
           data: {
             id: nodeIdStr,
             name: `configmap-${nodeId}`,
-            namespace: "default",
+            namespace: workflow?.namespace || "",
             data: { [`_new_${Date.now()}`]: "" },
             mountPath: "/etc/config",
             templateId: template.id,
@@ -1782,7 +1721,7 @@ function WorkflowCanvasContent({
           data: {
             id: nodeIdStr,
             name: `secret-${nodeId}`,
-            namespace: "default",
+            namespace: workflow?.namespace || "",
             secretType: "Opaque",
             keys: [{ id: `key_${Date.now()}`, name: "" }] as SecretKeyEntry[],
             mountPath: "/etc/secrets",
@@ -1801,7 +1740,7 @@ function WorkflowCanvasContent({
           data: {
             id: nodeIdStr,
             name: `pvc-${nodeId}`,
-            namespace: "default",
+            namespace: workflow?.namespace || "",
             storage: "10Gi",
             accessModes: ["ReadWriteOnce"],
             volumeMode: "Filesystem",
@@ -1820,7 +1759,7 @@ function WorkflowCanvasContent({
           data: {
             id: nodeIdStr,
             name: `statefulset-${nodeId}`,
-            namespace: "default",
+            namespace: workflow?.namespace || "",
             serviceName: `statefulset-${nodeId}-headless`,
             image: "",
             replicas: 1,
@@ -1840,7 +1779,7 @@ function WorkflowCanvasContent({
           data: {
             id: nodeIdStr,
             name: `job-${nodeId}`,
-            namespace: "default",
+            namespace: workflow?.namespace || "",
             image: "",
             completions: 1,
             parallelism: 1,
@@ -1861,7 +1800,7 @@ function WorkflowCanvasContent({
           data: {
             id: nodeIdStr,
             name: `cronjob-${nodeId}`,
-            namespace: "default",
+            namespace: workflow?.namespace || "",
             schedule: "0 * * * *",
             image: "",
             concurrencyPolicy: "Allow",
@@ -1883,7 +1822,7 @@ function WorkflowCanvasContent({
           data: {
             id: nodeIdStr,
             name: `daemonset-${nodeId}`,
-            namespace: "default",
+            namespace: workflow?.namespace || "",
             image: "",
             port: 8080,
             updateStrategy: "RollingUpdate",
@@ -1902,7 +1841,7 @@ function WorkflowCanvasContent({
           data: {
             id: nodeIdStr,
             name: `hpa-${nodeId}`,
-            namespace: "default",
+            namespace: workflow?.namespace || "",
             minReplicas: 1,
             maxReplicas: 10,
             targetCPUUtilization: 80,
@@ -1923,7 +1862,7 @@ function WorkflowCanvasContent({
           data: {
             id: nodeIdStr,
             name: `networkpolicy-${nodeId}`,
-            namespace: "default",
+            namespace: workflow?.namespace || "",
             podSelector: {},
             policyTypes: ["Ingress"],
             templateId: template.id,
@@ -1948,7 +1887,7 @@ function WorkflowCanvasContent({
         const initialData: Record<string, unknown> = {
           id: nodeIdStr,
           name: `${template.name}-${nodeId}`,
-          namespace: "default",
+          namespace: workflow?.namespace || "",
           templateId: template.id,
           pluginId: template.pluginId,
           pluginCategory: template.category,
@@ -1977,7 +1916,7 @@ function WorkflowCanvasContent({
 
       setNodeId(id => id + 1);
     },
-    [nodeId, setNodes]
+    [nodeId, setNodes, workflow?.namespace]
   );
 
   const saveWorkflow = useCallback(async () => {
@@ -1994,36 +1933,6 @@ function WorkflowCanvasContent({
       setIsSaving(false);
     }
   }, [nodes, edges, onSave]);
-
-  const run = useCallback(async () => {
-    if (!execution.available) {
-      toast.error(execution.message);
-      return;
-    }
-    setIsDeploying(true);
-    try {
-      if (!onRun) {
-        throw new Error(
-          "Execution is unavailable. Open a saved workflow to run it."
-        );
-      }
-      await onRun(nodes, edges);
-    } catch (error) {
-      // Authentication failures already have a single notification in the API interceptor.
-      if (
-        (error as { response?: { status?: number } })?.response?.status !== 401
-      ) {
-        toast.error(
-          getErrorMessage(
-            error,
-            "Failed to run workflow. Check your cluster connection and retry."
-          )
-        );
-      }
-    } finally {
-      setIsDeploying(false);
-    }
-  }, [onRun, nodes, edges, execution.available, execution.message]);
 
   const handleSettingsUpdate = useCallback(
     (nodeId: string, data: WorkflowNodeData) => {
@@ -2136,30 +2045,9 @@ function WorkflowCanvasContent({
           </Button>
         )}
 
-        {workflow?.status !== "archived" && (
-          <Button
-            onClick={run}
-            size="sm"
-            variant="default"
-            disabled={
-              isDeploying ||
-              nodes.length === 0 ||
-              !execution.available ||
-              !onRun ||
-              workflow?.can_edit === false
-            }
-            title={execution.message}
-          >
-            <Rocket className="h-4 w-4 mr-1" />
-            {isDeploying ? "Running..." : "Run"}
-          </Button>
-        )}
-
-        {!execution.available && (
-          <span role="status" className="text-sm text-muted-foreground">
-            {execution.message}
-          </span>
-        )}
+        <Button size="sm" disabled title="Execution is unavailable">
+          Run unavailable
+        </Button>
 
         {editable && (
           <Button
@@ -2173,11 +2061,11 @@ function WorkflowCanvasContent({
       </div>
 
       {/* Settings panel - unified component for all node types */}
-      {selectedNodeData && selectedNodeId && (
+      {selectedData && selectedNodeId && (
         <NodeSettingsPanel
           isOpen={settingsPanelOpen}
           nodeId={selectedNodeId}
-          data={selectedNodeData}
+          data={selectedData}
           nodeType={
             (nodes.find(n => n.id === selectedNodeId)?.type as
               | "deployment"
@@ -2205,7 +2093,7 @@ function WorkflowCanvasContent({
 
       {workflow && (
         <WorkflowSettingsPanel
-          isOpen={workflowSettingsOpen}
+          isOpen={workflowSettingsOpen || openSettings}
           workflow={workflow}
           onClose={() => {
             setWorkflowSettingsOpen(false);
@@ -2213,11 +2101,9 @@ function WorkflowCanvasContent({
           }}
           onUpdate={async (updatedWorkflow: Workflow) => {
             try {
-              const result = await updateWorkflow(workflow.id, {
-                name: updatedWorkflow.name,
-                description: updatedWorkflow.description,
-              });
-              onWorkflowUpdate?.(result);
+              if (!onMetadataSave)
+                throw new Error("Definition editing is unavailable.");
+              await onMetadataSave(updatedWorkflow);
               toast.success("Workflow updated");
               setWorkflowSettingsOpen(false);
               onCloseSettings?.();
@@ -2226,6 +2112,8 @@ function WorkflowCanvasContent({
             }
           }}
           onArchive={onArchive}
+          mutation={mutation}
+          onParentUpdate={onWorkflowUpdate}
           onWorkflowRestore={(restoredNodes, restoredEdges) => {
             // Update the canvas with restored version
             setNodes(restoredNodes as Node[]);
@@ -2249,13 +2137,6 @@ function WorkflowCanvasContent({
           }}
         />
       )}
-
-      {/* Mini logs panel for execution feedback */}
-      <MiniLogsPanel
-        logs={executionLogs}
-        isVisible={showLogs}
-        onClose={() => onCloseLogs?.()}
-      />
     </div>
   );
 }
