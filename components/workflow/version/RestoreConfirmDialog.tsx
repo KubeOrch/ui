@@ -56,9 +56,9 @@ export default function RestoreConfirmDialog({
                 <strong>{formatDate(version.created_at)}</strong>.
               </p>
               <p>
-                A new version will be created with the restored content. Your
-                current workflow state will be preserved as the previous
-                version.
+                Restoring replaces the current saved definition with this
+                version and creates a new version. Save a version of the current
+                definition first if you want to retain it.
               </p>
               {version.name && (
                 <p className="text-sm">
