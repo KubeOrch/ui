@@ -42,6 +42,13 @@ const workflow = {
   edges: [],
 };
 const action = { revision: 4, key: "00112233-4455-4677-8899-aabbccddeeff" };
+const legacyArchive = {
+  id: "old",
+  created_at: "2026-10-15T00:00:00Z",
+  updated_at: "2026-10-16T00:00:00Z",
+  revision: 1,
+  status: "archived",
+};
 beforeEach(() => {
   vi.clearAllMocks();
   window.history.replaceState({}, "", "/dashboard/workflow/w1?workspaceId=a");
@@ -60,15 +67,17 @@ beforeEach(() => {
   });
   vi.mocked(api.get).mockResolvedValue({ data: workflow });
   vi.mocked(api.post).mockImplementation(async (url, data) => ({
-    data: {
-      workflow: {
-        ...workflow,
-        id: String(url).endsWith("/migrate")
-          ? (data as any).workflow_id
-          : workflow.id,
-        revision: 5,
-      },
-    },
+    data: String(url).endsWith("/archive")
+      ? { workflow: legacyArchive }
+      : {
+          workflow: {
+            ...workflow,
+            id: String(url).endsWith("/migrate")
+              ? (data as any).workflow_id
+              : workflow.id,
+            revision: 5,
+          },
+        },
   }));
 });
 describe("workflow definition authority", () => {
@@ -115,12 +124,16 @@ describe("workflow definition authority", () => {
       { ...action, revision: 0 }
     );
     await archiveLegacyWorkflow("old", { ...action, revision: 0 });
-    expect(api.post).toHaveBeenCalledWith("/workspaces/a/workflows", body, {
-      signal: undefined,
-      headers: { "If-Match": "0", "Idempotency-Key": action.key },
-    });
     expect(api.post).toHaveBeenCalledWith(
-      "/workspaces/a/workflows/w1/save",
+      "/workspaces/a/workflow-definitions",
+      body,
+      {
+        signal: undefined,
+        headers: { "If-Match": "0", "Idempotency-Key": action.key },
+      }
+    );
+    expect(api.post).toHaveBeenCalledWith(
+      "/workspaces/a/workflow-definitions/w1/save",
       { nodes: [], edges: [] },
       {
         signal: undefined,
@@ -128,12 +141,12 @@ describe("workflow definition authority", () => {
       }
     );
     expect(api.post).toHaveBeenCalledWith(
-      "/workspaces/a/workflows/w1/versions/2/restore",
+      "/workspaces/a/workflow-definitions/w1/versions/2/restore",
       {},
       expect.anything()
     );
     expect(api.post).toHaveBeenCalledWith(
-      "/workspaces/a/workflows/migrate",
+      "/workspaces/a/workflow-definitions/migrate",
       { ...body, workflow_id: "old", nodes: [], edges: [] },
       expect.anything()
     );
@@ -152,16 +165,19 @@ describe("workflow definition authority", () => {
     await listWorkflows("opaque");
     await listLegacyWorkflows();
     await getWorkflowVersions(workflow as any, 2);
-    expect(api.get).toHaveBeenCalledWith("/workspaces/a/workflows", {
+    expect(api.get).toHaveBeenCalledWith("/workspaces/a/workflow-definitions", {
       params: { limit: 20, cursor: "opaque" },
       signal: undefined,
     });
-    expect(api.get).toHaveBeenCalledWith("/workspaces/a/workflows/legacy", {
-      params: { limit: 20 },
-      signal: undefined,
-    });
     expect(api.get).toHaveBeenCalledWith(
-      "/workspaces/a/workflows/w1/versions",
+      "/workspaces/a/workflow-definitions/legacy",
+      {
+        params: { limit: 20 },
+        signal: undefined,
+      }
+    );
+    expect(api.get).toHaveBeenCalledWith(
+      "/workspaces/a/workflow-definitions/w1/versions",
       { params: { page: 2, limit: 10 }, signal: undefined }
     );
   });
@@ -256,4 +272,31 @@ describe("workflow definition authority", () => {
       "identity or authority"
     );
   });
+  it("accepts the exact finite legacy archive response without inventing canonical graph authority", async () => {
+    vi.mocked(api.post).mockResolvedValueOnce({
+      data: { workflow: legacyArchive },
+    });
+    await expect(
+      archiveLegacyWorkflow("old", { ...action, revision: 0 })
+    ).resolves.toEqual({ workflow: legacyArchive });
+    expect(api.post).toHaveBeenCalledWith(
+      "/workspaces/a/workflow-definitions/legacy/old/archive",
+      {},
+      {
+        signal: undefined,
+        headers: { "If-Match": "0", "Idempotency-Key": action.key },
+      }
+    );
+  });
+  it.each([{ id: "foreign" }, { revision: 0 }, { status: "unassigned" }])(
+    "rejects an archive confirmation that does not prove the requested terminal outcome",
+    async change => {
+      vi.mocked(api.post).mockResolvedValueOnce({
+        data: { workflow: { ...legacyArchive, ...change } },
+      });
+      await expect(
+        archiveLegacyWorkflow("old", { ...action, revision: 0 })
+      ).rejects.toThrow();
+    }
+  );
 });

@@ -28,7 +28,7 @@ export default function VersionHistory({
 }: {
   workflow: Workflow;
   mutation?: ReturnType<typeof useWorkflowMutation>;
-  onParentUpdate?: (workflow: Workflow) => void;
+  onParentUpdate?: (workflow: Workflow) => boolean | void;
   onRestore?: (nodes: WorkflowNode[], edges: WorkflowEdge[]) => void;
   canWrite?: boolean;
 }) {
@@ -90,8 +90,8 @@ export default function VersionHistory({
         workflow.revision,
         action => restoreWorkflowVersion(workflow, version, action),
         result => {
-          onParentUpdate?.(result.workflow);
-          onRestore?.(result.workflow.nodes, result.workflow.edges);
+          if (onParentUpdate?.(result.workflow) !== false)
+            onRestore?.(result.workflow.nodes, result.workflow.edges);
           setRestore(undefined);
           setPage(1);
           history.retry();

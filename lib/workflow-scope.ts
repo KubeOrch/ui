@@ -8,7 +8,7 @@ export function workflowCollectionPath(): string {
   const workspaceId = workflowWorkspaceId();
   if (!workspaceId)
     throw new Error("Select a workspace to review workflow definitions.");
-  return `/workspaces/${encodeURIComponent(workspaceId)}/workflows`;
+  return `/workspaces/${encodeURIComponent(workspaceId)}/workflow-definitions`;
 }
 
 export function workflowHref(href: string): string {

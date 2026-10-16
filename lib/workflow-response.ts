@@ -3,6 +3,7 @@ import type {
   WorkflowMetadata,
   WorkflowVersion,
   WorkflowPage,
+  LegacyWorkflow,
   LegacyWorkflowPage,
   VersionsResponse,
 } from "@/lib/services/workflow";
@@ -159,6 +160,21 @@ export function workflowMetadataPage(value: unknown): WorkflowPage {
     throw invalid();
   return value as unknown as WorkflowPage;
 }
+export function workflowLegacyMetadata(value: unknown): LegacyWorkflow {
+  if (
+    !record(value) ||
+    !text(value.id, 128, true) ||
+    !date(value.created_at) ||
+    !date(value.updated_at) ||
+    !number(value.revision, 0, 1) ||
+    !["unassigned", "unattributed", "quarantined", "archived"].includes(
+      value.status as string
+    ) ||
+    (value.status === "archived" && value.revision !== 1)
+  )
+    throw invalid();
+  return value as unknown as LegacyWorkflow;
+}
 export function workflowLegacyPage(value: unknown): LegacyWorkflowPage {
   if (
     !record(value) ||
@@ -167,19 +183,7 @@ export function workflowLegacyPage(value: unknown): LegacyWorkflowPage {
   )
     throw invalid();
   pageInfo(value.pageInfo);
-  for (const item of value.workflows)
-    if (
-      !record(item) ||
-      !text(item.id, 128, true) ||
-      !date(item.created_at) ||
-      !date(item.updated_at) ||
-      !number(item.revision, 0, 1) ||
-      !["unassigned", "unattributed", "quarantined", "archived"].includes(
-        item.status as string
-      ) ||
-      (item.status === "archived" && item.revision !== 1)
-    )
-      throw invalid();
+  value.workflows.forEach(workflowLegacyMetadata);
   if (
     new Set(value.workflows.map(item => item.id)).size !==
     value.workflows.length

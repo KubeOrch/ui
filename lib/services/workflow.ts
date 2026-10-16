@@ -18,6 +18,7 @@ import {
   workflowSnapshot,
   workflowMetadataPage,
   workflowLegacyPage,
+  workflowLegacyMetadata,
   workflowSnapshotPage,
 } from "@/lib/workflow-response";
 
@@ -62,8 +63,6 @@ async function request<T>(read: () => Promise<{ data: T }>): Promise<T> {
   ) {
     throw new Error("Workflow context changed; reload the selected workspace.");
   }
-  const data = result.data as T & { workflow?: Workflow };
-  if (data?.workflow) validateAuthority(data.workflow);
   return result.data;
 }
 export interface WorkflowNode {
@@ -427,12 +426,25 @@ export function migrateWorkflow(
     action
   );
 }
-export function archiveLegacyWorkflow(id: string, action: WorkflowMutation) {
-  return request(() =>
-    api.post<{ message: string }>(
+export async function archiveLegacyWorkflow(
+  id: string,
+  action: WorkflowMutation
+) {
+  const result = await request(() =>
+    api.post<{ workflow: LegacyWorkflow }>(
       `${workflowCollectionPath()}/legacy/${encodeURIComponent(id)}/archive`,
       {},
       headers(action)
     )
   );
+  const workflow = workflowLegacyMetadata(result.workflow);
+  if (
+    workflow.id !== id ||
+    workflow.status !== "archived" ||
+    workflow.revision !== 1
+  )
+    throw new Error(
+      "Legacy workflow archive confirmation is unavailable. Retry the exact action."
+    );
+  return { workflow };
 }

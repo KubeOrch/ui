@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { WorkflowScopeBoundary } from "@/components/workflow/WorkflowScopeBoundary";
@@ -14,6 +14,7 @@ import {
   type WorkflowEdge,
 } from "@/lib/services/workflow";
 import { workflowDefinitionGraph } from "@/lib/workflow-graph";
+import { workflowRequestIdentity } from "@/lib/workflow-authority";
 import { useDirectRead } from "@/lib/hooks/useDirectRequest";
 import { useWorkflowMutation } from "@/lib/hooks/useWorkflowMutation";
 import { Button } from "@/components/ui/button";
@@ -38,15 +39,47 @@ function WorkflowDetailPage() {
   const query = useSearchParams();
   const id = params.id as string;
   const [current, setCurrent] = useState<Workflow>();
+  const admittedParent = useRef<Workflow>(undefined);
   const mutation = useWorkflowMutation();
-  const read = useCallback(
-    (signal: AbortSignal) => getWorkflow(id, signal),
+  const identity = workflowRequestIdentity();
+  const admitParent = useCallback(
+    (next: Workflow, capturedIdentity: string) => {
+      const latest = admittedParent.current;
+      if (
+        capturedIdentity !== workflowRequestIdentity() ||
+        next.id !== id ||
+        next.workspace_id !== workflowWorkspaceId() ||
+        (latest &&
+          (next.workspace_id !== latest.workspace_id ||
+            next.environmentId !== latest.environmentId ||
+            next.namespace !== latest.namespace ||
+            next.revision < latest.revision))
+      )
+        return false;
+      // Update before React renders so imperative restore callbacks use the
+      // same admitted revision as every queued parent response.
+      admittedParent.current = next;
+      setCurrent(next);
+      return true;
+    },
     [id]
   );
+  const updateParent = useCallback(
+    (next: Workflow) => admitParent(next, identity),
+    [admitParent, identity]
+  );
+  const read = useCallback(
+    async (signal: AbortSignal) => {
+      const capturedIdentity = workflowRequestIdentity();
+      const parent = await getWorkflow(id, signal);
+      if (!signal.aborted) admitParent(parent, capturedIdentity);
+      return parent;
+    },
+    [id, admitParent]
+  );
   const result = useDirectRead(workflowWorkspaceId() ? id : null, read);
-  const workflow = current || result.data;
+  const workflow = current;
   function reload() {
-    setCurrent(undefined);
     result.retry();
   }
   if (!workflowWorkspaceId())
@@ -82,20 +115,22 @@ function WorkflowDetailPage() {
     can_edit: workflow.can_edit && !mutation.busy && !mutation.uncertain,
   };
   async function save(nodes: WorkflowNode[], edges: WorkflowEdge[]) {
+    if (!visible.can_edit || workflow!.status !== "draft") return;
     const graph = workflowDefinitionGraph(nodes, edges, workflow!.namespace);
     await mutation.run(
       workflow!.revision,
       action => saveWorkflow(workflow!, graph.nodes, graph.edges, action),
-      value => setCurrent(value.workflow)
+      value => updateParent(value.workflow)
     );
   }
   async function changeStatus(status: "draft" | "published" | "archived") {
+    if (!visible.can_edit || workflow!.status === "archived") return;
     try {
       await mutation.run(
         workflow!.revision,
         action => updateWorkflowStatus(workflow!, status, action),
         value => {
-          setCurrent(value.workflow);
+          updateParent(value.workflow);
           if (status === "archived")
             router.push(workflowHref("/dashboard/workflow"));
         }
@@ -103,6 +138,7 @@ function WorkflowDetailPage() {
     } catch {}
   }
   async function saveMetadata(value: Workflow) {
+    if (!visible.can_edit || workflow!.status === "archived") return;
     await mutation.run(
       workflow!.revision,
       action =>
@@ -111,7 +147,7 @@ function WorkflowDetailPage() {
           { name: value.name, description: value.description },
           action
         ),
-      result => setCurrent(result.workflow)
+      result => updateParent(result.workflow)
     );
   }
   return (
@@ -145,7 +181,7 @@ function WorkflowDetailPage() {
           onArchive={() => void changeStatus("archived")}
           onMetadataSave={saveMetadata}
           mutation={mutation}
-          onWorkflowUpdate={setCurrent}
+          onWorkflowUpdate={updateParent}
           editable={visible.status === "draft" && visible.can_edit}
           openSettings={query.get("settings") === "open"}
           onCloseSettings={() =>

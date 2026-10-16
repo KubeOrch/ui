@@ -31,7 +31,7 @@ interface WorkflowSettingsPanelProps {
   onWorkflowRestore?: (nodes: WorkflowNode[], edges: WorkflowEdge[]) => void;
   onImport?: () => void;
   mutation?: ReturnType<typeof useWorkflowMutation>;
-  onParentUpdate?: (workflow: Workflow) => void;
+  onParentUpdate?: (workflow: Workflow) => boolean | void;
 }
 
 export default function WorkflowSettingsPanel({

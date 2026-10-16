@@ -88,7 +88,7 @@ interface WorkflowCanvasProps {
   onSave?: (nodes: Node[], edges: Edge[]) => Promise<void>;
   onStatusChange?: (status: "draft" | "published") => Promise<void>;
   onArchive?: () => void;
-  onWorkflowUpdate?: (updated: Workflow) => void;
+  onWorkflowUpdate?: (updated: Workflow) => boolean | void;
   onMetadataSave?: (updated: Workflow) => Promise<void>;
   mutation?: ReturnType<typeof useWorkflowMutation>;
   editable?: boolean;
