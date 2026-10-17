@@ -60,6 +60,7 @@ export const TOKEN_SCOPES = [
   "agents:read",
   "agents:events:read",
   "agents:logs:read",
+  "agents:rollouts:read",
   "agents:write",
   "audit:read",
   "clusters:read",

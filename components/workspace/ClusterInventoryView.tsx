@@ -43,6 +43,7 @@ import {
 import { getErrorMessage } from "@/lib/utils/errorHandling";
 import { useAuthStore } from "@/stores/AuthStore";
 import { useWorkflowIdentityStore } from "@/lib/workflow-identity";
+import { DeploymentRolloutPanel } from "./DeploymentRolloutPanel";
 import { AgentEvidencePanel } from "./AgentEvidencePanel";
 
 function Disconnect({
@@ -413,6 +414,39 @@ function InventoryBody({
                   : {}),
                 version: detail.data.groupVersion.split("/").pop()!,
                 resource: detail.data.resource,
+                name: detail.data.name,
+                uid: detail.data.uid,
+              },
+            }}
+            refreshAccess={context.retry}
+          />
+        )}
+      {authorizedInventory &&
+        !clusters.loading &&
+        !clusters.error &&
+        !inventory.loading &&
+        !inventory.error &&
+        !detail.loading &&
+        !detail.error &&
+        detail.data?.id === resourceId &&
+        detail.data.uid &&
+        detail.data.namespace === cluster.namespace &&
+        detail.data.groupVersion === "apps/v1" &&
+        detail.data.resource === "deployments" &&
+        !cluster.stale &&
+        (cluster.status === "active" || cluster.status === "connected") && (
+          <DeploymentRolloutPanel
+            key={`${scope}:${clusterId}:${resourceId}:${detail.data.uid}:${params.toString()}`}
+            selection={{
+              workspaceId: workspace.id,
+              registrationId: clusterId,
+              environmentId: cluster.environmentId,
+              namespace: cluster.namespace,
+              resourceId,
+              resource: {
+                group: "apps",
+                version: "v1",
+                resource: "deployments",
                 name: detail.data.name,
                 uid: detail.data.uid,
               },
