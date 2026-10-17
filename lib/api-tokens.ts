@@ -58,6 +58,8 @@ export const TOKEN_SCOPES = [
   "integrations:write",
   "costs:read",
   "agents:read",
+  "agents:events:read",
+  "agents:logs:read",
   "agents:write",
   "audit:read",
   "clusters:read",
