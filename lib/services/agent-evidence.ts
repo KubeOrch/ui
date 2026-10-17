@@ -248,7 +248,7 @@ export function parseAgentEvidence(
     (value.pageInfo.hasMore
       ? !text(value.pageInfo.nextCursor, 4096) ||
         value.pageInfo.nextCursor.trim() !== value.pageInfo.nextCursor ||
-          /\s/.test(value.pageInfo.nextCursor) ||
+        /\s/.test(value.pageInfo.nextCursor) ||
         !value.pageInfo.nextCursor.trim() ||
         value.pageInfo.nextCursor === request.cursor ||
         value.items.length === 0
