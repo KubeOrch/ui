@@ -123,6 +123,18 @@ it.each([
     },
   ],
   [
+    "oversized aggregate",
+    (v: ReturnType<typeof fixture>) => {
+      v.families[0] = {
+        ...v.families[0],
+        committed: 1000000,
+        pending: 1,
+        remaining: 0,
+        overLimit: true,
+      };
+    },
+  ],
+  [
     "customer payload",
     (v: ReturnType<typeof fixture>) => {
       Object.assign(v.families[0], { customer: "PRIVATE_USAGE_PASSWORD" });

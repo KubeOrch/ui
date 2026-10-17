@@ -101,6 +101,7 @@ export function parseWorkspaceUsage(
   for (const row of value.families) {
     const used = row.committed + row.pending;
     if (
+      used > 1e6 ||
       row.remaining !== Math.max(row.limit - used, 0) ||
       row.overLimit !== used > row.limit
     )
