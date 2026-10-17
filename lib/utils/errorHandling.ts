@@ -8,6 +8,7 @@ interface ApiError {
       error?: string;
       message?: string;
       detail?: string;
+      code?: string;
     };
     status?: number;
   };
@@ -27,6 +28,12 @@ export function getErrorMessage(
 
   if (error instanceof Error) {
     const apiError = error as ApiError;
+
+    if (
+      apiError.response?.status === 409 &&
+      apiError.response.data?.code === "workspace_quota_exceeded"
+    )
+      return "The workspace admission limit was reached. This operation was not accepted. An unrestricted workspace owner or admin can review usage in Settings.";
 
     // Try to get error message from API response
     if (apiError.response?.data?.detail) return apiError.response.data.detail;
