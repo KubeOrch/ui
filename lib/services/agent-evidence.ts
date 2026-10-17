@@ -77,7 +77,7 @@ const date = (value: unknown): value is string =>
   Number.isFinite(Date.parse(value)) &&
   new Date(Date.parse(value)).toISOString().slice(0, 19) === value.slice(0, 19);
 // Axios must leave this response as text so admission precedes JSON decoding.
-function decodeEvidence(raw: unknown): unknown {
+export function decodeAgentEvidenceJSON(raw: unknown): unknown {
   if (typeof raw !== "string" || new TextEncoder().encode(raw).length > 65536)
     throw invalid();
   let at = 0;
@@ -423,7 +423,7 @@ export async function getAgentEvidence(
   if (signal.aborted || captured !== identity(selection.workspaceId))
     throw invalid();
   return parseAgentEvidence(
-    decodeEvidence(response.data),
+    decodeAgentEvidenceJSON(response.data),
     kind,
     selection,
     Date.now(),

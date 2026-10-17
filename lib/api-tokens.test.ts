@@ -18,6 +18,7 @@ const readScopes = [
   "agents:read",
   "agents:events:read",
   "agents:logs:read",
+  "agents:rollouts:read",
   "clusters:read",
   "resources:read",
   "context:read",
