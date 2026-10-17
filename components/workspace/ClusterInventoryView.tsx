@@ -43,6 +43,7 @@ import {
 import { getErrorMessage } from "@/lib/utils/errorHandling";
 import { useAuthStore } from "@/stores/AuthStore";
 import { useWorkflowIdentityStore } from "@/lib/workflow-identity";
+import { AgentEvidencePanel } from "./AgentEvidencePanel";
 
 function Disconnect({
   cluster,
@@ -385,6 +386,40 @@ function InventoryBody({
             </Card>
           )
         ))}
+      {authorizedInventory &&
+        !clusters.loading &&
+        !clusters.error &&
+        !inventory.loading &&
+        !inventory.error &&
+        !detail.loading &&
+        !detail.error &&
+        detail.data?.id === resourceId &&
+        detail.data.uid &&
+        detail.data.namespace === cluster.namespace &&
+        (detail.data.resource === "pods" || detail.data.resource === "jobs") &&
+        !cluster.stale &&
+        (cluster.status === "active" || cluster.status === "connected") && (
+          <AgentEvidencePanel
+            key={`${scope}:${clusterId}:${resourceId}:${detail.data.uid}:${params.toString()}`}
+            selection={{
+              workspaceId: workspace.id,
+              registrationId: clusterId,
+              environmentId: cluster.environmentId,
+              namespace: cluster.namespace,
+              resourceId,
+              resource: {
+                ...(detail.data.groupVersion.includes("/")
+                  ? { group: detail.data.groupVersion.split("/")[0] }
+                  : {}),
+                version: detail.data.groupVersion.split("/").pop()!,
+                resource: detail.data.resource,
+                name: detail.data.name,
+                uid: detail.data.uid,
+              },
+            }}
+            refreshAccess={context.retry}
+          />
+        )}
     </div>
   );
 }

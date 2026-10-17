@@ -16,6 +16,8 @@ const readScopes = [
   "integrations:read",
   "costs:read",
   "agents:read",
+  "agents:events:read",
+  "agents:logs:read",
   "clusters:read",
   "resources:read",
   "context:read",
