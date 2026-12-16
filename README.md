@@ -25,18 +25,18 @@ The intuitive frontend that makes Kubernetes visual and simple:
 
 - **Visual Workflow Canvas** - Drag and drop services, draw connections
 - **150+ Components** - Pre-configured databases, apps, ML platforms
-- **One-Click Plugins** - Add monitoring, logging, security instantly
+- **Optional Extensions** - Authoring catalog for monitoring, logging, and security CRDs
 - **Auto-Connection** - Services wire themselves together intelligently
-- **Zero Configuration** - Everything works with smart defaults
+- **Smart Defaults** - Everything works with sensible defaults
 
 ## ✨ Key Features
 
 - 🎨 **Drag & Drop Designer** - Visual workflow creation with connection lines
 - 🔌 **Smart Connections** - Auto-detect compatible services and ports
 - 📦 **Component Library** - PostgreSQL, Redis, Kafka, and 150+ more
-- 🚀 **One-Click Deploy** - Transform visual design to running services
+- 🚀 **Visual Deploy** - Transform visual design to running services
 - 📊 **Real-time Logs** - Stream container logs from all services
-- 🎯 **Plugin Marketplace** - Install complete stacks with one click
+- 🎯 **Extension Catalog** - Browse experimental manifest-authoring extensions (see [What Counts As An Integration](https://github.com/KubeOrch/community/blob/main/ROADMAP.md#what-counts-as-an-integration) for the integration contract)
 
 ## 🛠️ Tech Stack
 
@@ -85,7 +85,7 @@ ui/
 - **Progressive Disclosure** - Show complexity only when needed
 - **Smart Defaults** - Everything works out-of-the-box
 - **Visual Feedback** - Instant validation and suggestions
-- **Zero Configuration** - Optional advanced settings
+- **Smart Defaults** - Optional advanced settings
 
 ## 🤝 Contributing
 
