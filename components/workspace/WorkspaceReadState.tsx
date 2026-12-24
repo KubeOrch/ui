@@ -1,6 +1,5 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { useWorkspace } from "./WorkspaceProvider";
 import type { WorkspaceContextValue } from "./WorkspaceProvider";
 
 export function ReadState({
