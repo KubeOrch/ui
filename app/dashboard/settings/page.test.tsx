@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -7,6 +8,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getInviteLink } from "@/lib/constants";
 import SettingsPage from "./page";
 
 const mocks = vi.hoisted(() => ({
@@ -58,10 +60,7 @@ vi.mock("@/components/settings/MemberAccessPanel", () => ({
   MemberAccessPanel: () => null,
 }));
 
-vi.mock("@/lib/constants", () => ({
-  getInviteLink: (code: string) => `http://localhost:3001/signup?code=${code}`,
-}));
-
+const INVITE_CODE = "ABC123";
 const originalClipboard = navigator.clipboard;
 
 function setClipboard(value: unknown) {
@@ -71,11 +70,21 @@ function setClipboard(value: unknown) {
   });
 }
 
+function createDeferred<T = void>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+}
+
 describe("SettingsPage invite link copy", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.get.mockResolvedValue({
-      data: { inviteCode: "ABC123", regenerateAfterSignup: false },
+      data: { inviteCode: INVITE_CODE, regenerateAfterSignup: false },
     });
   });
 
@@ -84,9 +93,11 @@ describe("SettingsPage invite link copy", () => {
     setClipboard(originalClipboard);
   });
 
-  it("shows success only when copying the invite link succeeds", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
+  it("shows success only after copying resolves and ignores overlapping clicks", async () => {
+    const deferred = createDeferred<void>();
+    const writeText = vi.fn().mockReturnValue(deferred.promise);
     setClipboard({ writeText });
+    const expectedLink = getInviteLink(INVITE_CODE);
 
     render(<SettingsPage />);
     const copyButton = await screen.findByRole("button", {
@@ -95,21 +106,30 @@ describe("SettingsPage invite link copy", () => {
     await waitFor(() => expect(copyButton).not.toBeDisabled());
 
     fireEvent.click(copyButton);
+    fireEvent.click(copyButton);
 
-    await waitFor(() => {
-      expect(writeText).toHaveBeenCalledWith(
-        "http://localhost:3001/signup?code=ABC123"
-      );
-      expect(mocks.toastSuccess).toHaveBeenCalledWith(
-        "Invite link copied to clipboard!"
-      );
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText).toHaveBeenCalledWith(expectedLink);
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
+    expect(mocks.toastError).not.toHaveBeenCalled();
+
+    await act(async () => {
+      deferred.resolve();
+      await deferred.promise;
     });
+
+    expect(mocks.toastSuccess).toHaveBeenCalledTimes(1);
+    expect(mocks.toastSuccess).toHaveBeenCalledWith(
+      "Invite link copied to clipboard!"
+    );
     expect(mocks.toastError).not.toHaveBeenCalled();
   });
 
   it("shows an error and keeps the invite link visible when clipboard copy fails", async () => {
-    const writeText = vi.fn().mockRejectedValue(new Error("Permission denied"));
+    const deferred = createDeferred<void>();
+    const writeText = vi.fn().mockReturnValue(deferred.promise);
     setClipboard({ writeText });
+    const expectedLink = getInviteLink(INVITE_CODE);
 
     render(<SettingsPage />);
     const copyButton = await screen.findByRole("button", {
@@ -118,20 +138,24 @@ describe("SettingsPage invite link copy", () => {
     await waitFor(() => expect(copyButton).not.toBeDisabled());
 
     fireEvent.click(copyButton);
-
-    await waitFor(() => {
-      expect(mocks.toastError).toHaveBeenCalledWith(
-        "Failed to copy invite link. Please copy it manually from the box above."
-      );
-    });
     expect(mocks.toastSuccess).not.toHaveBeenCalled();
-    expect(
-      screen.getByText("http://localhost:3001/signup?code=ABC123")
-    ).toBeTruthy();
+    expect(mocks.toastError).not.toHaveBeenCalled();
+
+    await act(async () => {
+      deferred.reject(new Error("Permission denied"));
+      await deferred.promise.catch(() => undefined);
+    });
+
+    expect(mocks.toastError).toHaveBeenCalledWith(
+      "Failed to copy invite link. Please copy it manually from the box above."
+    );
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
+    expect(screen.getByText(expectedLink)).toBeTruthy();
   });
 
   it("shows an error when the clipboard API is unavailable", async () => {
     setClipboard(undefined);
+    const expectedLink = getInviteLink(INVITE_CODE);
 
     render(<SettingsPage />);
     const copyButton = await screen.findByRole("button", {
@@ -147,8 +171,6 @@ describe("SettingsPage invite link copy", () => {
       );
     });
     expect(mocks.toastSuccess).not.toHaveBeenCalled();
-    expect(
-      screen.getByText("http://localhost:3001/signup?code=ABC123")
-    ).toBeTruthy();
+    expect(screen.getByText(expectedLink)).toBeTruthy();
   });
 });
