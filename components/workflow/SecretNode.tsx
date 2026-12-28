@@ -31,6 +31,7 @@ const SecretNode = memo(({ data, id }: ReactFlowNodeProps<SecretNodeData>) => {
 
   // Keys from the workflow data - memoized to avoid dependency issues
   const keys = useMemo(() => data.keys || [], [data.keys]);
+  const nodeName = data.name ? `Secret ${data.name}` : "Secret";
 
   const handleAddKey = useCallback(() => {
     const newEntry: SecretKeyEntry = {
@@ -111,6 +112,7 @@ const SecretNode = memo(({ data, id }: ReactFlowNodeProps<SecretNodeData>) => {
           size="icon"
           variant="ghost"
           className="h-5 w-5 p-0"
+          aria-label={`Open settings for ${nodeName}`}
           onClick={openSettings}
         >
           <Settings className="h-3 w-3" />
@@ -127,6 +129,7 @@ const SecretNode = memo(({ data, id }: ReactFlowNodeProps<SecretNodeData>) => {
                 size="icon"
                 variant="ghost"
                 className="h-5 w-5 p-0"
+                aria-label={`Add key to ${nodeName}`}
                 onClick={handleAddKey}
               >
                 <Plus className="h-3 w-3" />
@@ -140,7 +143,7 @@ const SecretNode = memo(({ data, id }: ReactFlowNodeProps<SecretNodeData>) => {
                 No keys. Click + to add.
               </p>
             ) : (
-              keys.map(entry => (
+              keys.map((entry, index) => (
                 <div key={entry.id} className="flex items-center gap-1">
                   <Input
                     value={entry.name}
@@ -156,6 +159,7 @@ const SecretNode = memo(({ data, id }: ReactFlowNodeProps<SecretNodeData>) => {
                       size="icon"
                       variant="ghost"
                       className="h-5 w-5 p-0 shrink-0"
+                      aria-label={`Remove ${entry.name ? `key ${entry.name}` : `unnamed key ${index + 1}`} from ${nodeName}`}
                       onClick={() => handleRemoveKey(entry.id)}
                     >
                       <X className="h-3 w-3" />

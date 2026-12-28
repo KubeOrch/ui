@@ -66,6 +66,7 @@ export function TopBar({ onOpenCommandPalette }: TopBarProps) {
         <Button
           variant="ghost"
           size="icon"
+          aria-label="Change theme"
           onClick={() => {
             const next =
               theme === "light"
@@ -90,7 +91,12 @@ export function TopBar({ onOpenCommandPalette }: TopBarProps) {
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="relative">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="relative"
+              aria-label="Help and support"
+            >
               <HelpCircle className="h-5 w-5" />
             </Button>
           </DropdownMenuTrigger>

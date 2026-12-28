@@ -23,6 +23,7 @@ const ConfigMapNode = memo(
     // Ensure data.data exists - memoized to avoid dependency issues
     const configData = useMemo(() => data.data || {}, [data.data]);
     const entries = Object.entries(configData);
+    const nodeName = data.name ? `ConfigMap ${data.name}` : "ConfigMap";
 
     const handleKeyChange = useCallback(
       (oldKey: string, newKey: string) => {
@@ -111,6 +112,7 @@ const ConfigMapNode = memo(
             size="icon"
             variant="ghost"
             className="h-5 w-5 p-0"
+            aria-label={`Open settings for ${nodeName}`}
             onClick={openSettings}
           >
             <Settings className="h-3 w-3" />
@@ -127,6 +129,7 @@ const ConfigMapNode = memo(
                   size="icon"
                   variant="ghost"
                   className="h-5 w-5 p-0"
+                  aria-label={`Add entry to ${nodeName}`}
                   onClick={handleAddEntry}
                 >
                   <Plus className="h-3 w-3" />
@@ -162,6 +165,7 @@ const ConfigMapNode = memo(
                         size="icon"
                         variant="ghost"
                         className="h-5 w-5 p-0 shrink-0"
+                        aria-label={`Remove ${key && !key.startsWith("_new_") ? `entry ${key}` : `unnamed entry ${index + 1}`} from ${nodeName}`}
                         onClick={() => handleRemoveEntry(key)}
                       >
                         <X className="h-3 w-3" />
