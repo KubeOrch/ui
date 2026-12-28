@@ -87,10 +87,16 @@ export default function SettingsPage() {
     }
   };
 
-  const copyInviteLink = () => {
+  const copyInviteLink = async () => {
     const inviteLink = getInviteLink(inviteCode);
-    navigator.clipboard.writeText(inviteLink);
-    toast.success("Invite link copied to clipboard!");
+    try {
+      await navigator.clipboard.writeText(inviteLink);
+      toast.success("Invite link copied to clipboard!");
+    } catch {
+      toast.error(
+        "Failed to copy invite link. Please copy it manually from the box above."
+      );
+    }
   };
 
   return (
