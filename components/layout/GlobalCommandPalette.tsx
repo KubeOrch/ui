@@ -4,17 +4,7 @@ import { useRouter } from "next/navigation";
 import { Command } from "cmdk";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useWorkspace } from "@/components/workspace/WorkspaceProvider";
-
-const pages = [
-  ["Applications", "/dashboard/applications"],
-  ["Observe inventory", "/dashboard/inventory"],
-  ["Direct connections", "/dashboard/direct-clusters"],
-  ["Install Observe Agent", "/dashboard/clusters/new"],
-  ["Compose imports", "/dashboard/imports"],
-  ["Workflow drafts", "/dashboard/workflow"],
-  ["Personal inbox", "/dashboard/notifications"],
-  ["Alerts", "/dashboard/monitoring/alerts"],
-];
+import { navHref, palettePages } from "./navigation";
 
 export function GlobalCommandPalette({
   open,
@@ -43,21 +33,18 @@ export function GlobalCommandPalette({
               No pages found.
             </Command.Empty>
             <Command.Group heading="Pages">
-              {pages.map(([name, path]) => (
+              {palettePages.map(page => (
                 <Command.Item
-                  key={path}
-                  value={name}
+                  key={page.href}
+                  value={page.title}
+                  keywords={page.keywords}
                   className="rounded-lg px-3 py-2.5 text-sm cursor-pointer aria-selected:bg-accent"
                   onSelect={() => {
-                    router.push(
-                      workspace
-                        ? `${path}?workspaceId=${encodeURIComponent(workspace.id)}`
-                        : path
-                    );
+                    router.push(navHref(page, workspace?.id));
                     onOpenChange(false);
                   }}
                 >
-                  {name}
+                  {page.title}
                 </Command.Item>
               ))}
             </Command.Group>
