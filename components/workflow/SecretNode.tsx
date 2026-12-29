@@ -112,7 +112,7 @@ const SecretNode = memo(({ data, id }: ReactFlowNodeProps<SecretNodeData>) => {
           variant="ghost"
           className="h-5 w-5 p-0"
           onClick={openSettings}
-          aria-label="Open Secret settings"
+          aria-label={`Open settings for Secret ${data.name || "unnamed"}`}
         >
           <Settings className="h-3 w-3" />
         </Button>
@@ -128,7 +128,8 @@ const SecretNode = memo(({ data, id }: ReactFlowNodeProps<SecretNodeData>) => {
                 size="icon"
                 variant="ghost"
                 className="h-5 w-5 p-0"
-                onClick={handleAddKey} aria-label="Add Secret key"
+                onClick={handleAddKey}
+                aria-label={`Add key to Secret ${data.name || "unnamed"}`}
               >
                 <Plus className="h-3 w-3" />
               </Button>
@@ -141,7 +142,7 @@ const SecretNode = memo(({ data, id }: ReactFlowNodeProps<SecretNodeData>) => {
                 No keys. Click + to add.
               </p>
             ) : (
-              keys.map(entry => (
+              keys.map((entry, index) => (
                 <div key={entry.id} className="flex items-center gap-1">
                   <Input
                     value={entry.name}
@@ -157,7 +158,8 @@ const SecretNode = memo(({ data, id }: ReactFlowNodeProps<SecretNodeData>) => {
                       size="icon"
                       variant="ghost"
                       className="h-5 w-5 p-0 shrink-0"
-                      onClick={() => handleRemoveKey(entry.id)} aria-label="Remove Secret key"
+                      onClick={() => handleRemoveKey(entry.id)}
+                      aria-label={`Remove ${entry.name || `unnamed key ${index + 1}`} from Secret ${data.name || "unnamed"}`}
                     >
                       <X className="h-3 w-3" />
                     </Button>

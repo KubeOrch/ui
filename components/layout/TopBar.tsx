@@ -91,7 +91,12 @@ export function TopBar({ onOpenCommandPalette }: TopBarProps) {
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" className="relative" aria-label="Help and support">
+            <Button
+              variant="ghost"
+              size="icon"
+              className="relative"
+              aria-label="Help and support"
+            >
               <HelpCircle className="h-5 w-5" />
             </Button>
           </DropdownMenuTrigger>
@@ -123,7 +128,11 @@ export function TopBar({ onOpenCommandPalette }: TopBarProps) {
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" className="relative h-9 w-9 rounded-full" aria-label="Account menu">
+            <Button
+              variant="ghost"
+              className="relative h-9 w-9 rounded-full"
+              aria-label="Account menu"
+            >
               <Avatar className="h-9 w-9">
                 <AvatarImage src={user?.avatarUrl} alt={user?.name || "User"} />
                 <AvatarFallback className="bg-primary text-primary-foreground">
