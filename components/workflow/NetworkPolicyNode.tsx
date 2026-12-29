@@ -129,6 +129,7 @@ const NetworkPolicyNode = memo(
             variant="ghost"
             className="h-5 w-5 p-0"
             onClick={openSettings}
+            aria-label="Open NetworkPolicy settings"
           >
             <Settings className="h-3 w-3" />
           </Button>
@@ -205,7 +206,7 @@ const NetworkPolicyNode = memo(
                     size="icon"
                     variant="ghost"
                     className="h-5 w-5 p-0"
-                    onClick={() => handleAddRule("ingress")}
+                    onClick={() => handleAddRule("ingress")} aria-label="Add ingress rule"
                   >
                     <Plus className="h-3 w-3" />
                   </Button>
@@ -265,7 +266,7 @@ const NetworkPolicyNode = memo(
                     size="icon"
                     variant="ghost"
                     className="h-5 w-5 p-0"
-                    onClick={() => handleAddRule("egress")}
+                    onClick={() => handleAddRule("egress")} aria-label="Add egress rule"
                   >
                     <Plus className="h-3 w-3" />
                   </Button>
