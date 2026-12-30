@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GlobalCommandPalette } from "./GlobalCommandPalette";
-import { navHref, navItems, palettePages, type NavItem } from "./navigation";
+import { navItems, palettePages, type NavItem } from "./navigation";
 
 const state = vi.hoisted(() => ({
   workspace: { id: "workspace-1" } as { id: string } | undefined,
@@ -82,10 +82,7 @@ describe("GlobalCommandPalette", () => {
     fireEvent.change(input, { target: { value: "builds" } });
     fireEvent.click(screen.getByRole("option", { name: "Builds" }));
     expect(state.push).toHaveBeenLastCalledWith(
-      navHref(
-        { href: "/dashboard/build", workspaceScoped: true },
-        "workspace-1"
-      )
+      "/dashboard/build?workspaceId=workspace-1"
     );
 
     fireEvent.change(input, { target: { value: "settings" } });
