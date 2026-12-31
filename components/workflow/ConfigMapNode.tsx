@@ -114,6 +114,7 @@ const ConfigMapNode = memo(
             className="h-5 w-5 p-0"
             aria-label={`Open settings for ${nodeName}`}
             onClick={openSettings}
+            aria-label={`Open settings for ConfigMap ${data.name || "unnamed"}`}
           >
             <Settings className="h-3 w-3" />
           </Button>
@@ -131,6 +132,7 @@ const ConfigMapNode = memo(
                   className="h-5 w-5 p-0"
                   aria-label={`Add entry to ${nodeName}`}
                   onClick={handleAddEntry}
+                  aria-label={`Add entry to ConfigMap ${data.name || "unnamed"}`}
                 >
                   <Plus className="h-3 w-3" />
                 </Button>
@@ -167,6 +169,7 @@ const ConfigMapNode = memo(
                         className="h-5 w-5 p-0 shrink-0"
                         aria-label={`Remove ${key && !key.startsWith("_new_") ? `entry ${key}` : `unnamed entry ${index + 1}`} from ${nodeName}`}
                         onClick={() => handleRemoveEntry(key)}
+                        aria-label={`Remove ${key.startsWith("_new_") ? `unnamed entry ${index + 1}` : key} from ConfigMap ${data.name || "unnamed"}`}
                       >
                         <X className="h-3 w-3" />
                       </Button>
