@@ -15,6 +15,20 @@ export type PluginCategory =
 
 export type PluginStatus = "enabled" | "disabled";
 
+export type ExtensionSupportStatus =
+  | "experimental"
+  | "compatible"
+  | "deprecated"
+  | "unsupported"
+  | "unknown";
+
+export interface PluginSupport {
+  status: ExtensionSupportStatus | string;
+  reason?: string;
+  testedVersion?: string;
+  evidence?: string;
+}
+
 export interface PluginNodeField {
   id: string;
   label: string;
@@ -48,4 +62,5 @@ export interface Plugin {
   nodeTypes: PluginNodeType[];
   createdAt: string;
   updatedAt: string;
+  support?: PluginSupport;
 }

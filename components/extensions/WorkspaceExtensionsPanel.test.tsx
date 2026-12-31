@@ -291,4 +291,115 @@ describe("workspace Extension preferences", () => {
     expect(workspaceExtensionService.list).not.toHaveBeenCalled();
     expect(screen.getByText("Sign in to view workspaces.")).toBeInTheDocument();
   });
+
+  it("renders every support state with accessible text and separates authoring availability from compatibility", async () => {
+    vi.mocked(workspaceExtensionService.list).mockResolvedValueOnce([
+      {
+        ...extension,
+        id: "ext-compatible",
+        displayName: "Compatible Ext",
+        support: {
+          status: "compatible",
+          testedVersion: "1.2.0",
+          reason: "Verified in end-to-end cluster conformance suite.",
+          evidence: "https://docs.kubeorch.dev/extensions/compatible",
+        },
+        enabled: false,
+      },
+      {
+        ...extension,
+        id: "ext-experimental",
+        displayName: "Experimental Ext",
+        support: {
+          status: "experimental",
+          reason: "Preview schema; CRD defaults may change.",
+          evidence: "KubeOrch/core#154",
+        },
+      },
+      {
+        ...extension,
+        id: "ext-deprecated",
+        displayName: "Deprecated Ext",
+        support: {
+          status: "deprecated",
+          reason: "Replaced by v2 API group.",
+        },
+      },
+      {
+        ...extension,
+        id: "ext-unsupported",
+        displayName: "Unsupported Ext",
+        support: {
+          status: "unsupported",
+          reason:
+            "Authoring templates are available, but operational deployment is unsupported.",
+        },
+        enabled: true,
+        revision: 1,
+      },
+      {
+        ...extension,
+        id: "ext-unknown",
+        displayName: "Unknown Ext",
+        support: {
+          status: "unknown",
+          evidence: "javascript:alert(1)",
+        },
+      },
+      {
+        ...extension,
+        id: "ext-missing",
+        displayName: "Missing Status Ext",
+        support: undefined,
+      },
+      {
+        ...extension,
+        id: "ext-unexpected",
+        displayName: "Unexpected Status Ext",
+        support: {
+          status: "certified-green",
+          evidence: "data:text/html,<script>alert(1)</script>",
+        },
+      },
+    ]);
+
+    render(<WorkspaceExtensionsPanel />);
+
+    expect(await screen.findByText("Support: Compatible")).toBeInTheDocument();
+    expect(screen.getByText("Support: Experimental")).toBeInTheDocument();
+    expect(screen.getByText("Support: Deprecated")).toBeInTheDocument();
+    expect(screen.getByText("Support: Unsupported")).toBeInTheDocument();
+    expect(screen.getAllByText("Support: Not verified")).toHaveLength(3);
+
+    expect(screen.getByText("1.2.0")).toBeInTheDocument();
+    expect(
+      screen.getByText("Verified in end-to-end cluster conformance suite.")
+    ).toBeInTheDocument();
+    expect(screen.getByText("KubeOrch/core#154")).toBeInTheDocument();
+
+    const unsupportedSwitch = screen.getByRole("switch", {
+      name: "Enable Unsupported Ext",
+    });
+    expect(unsupportedSwitch).toBeChecked();
+    expect(unsupportedSwitch).toHaveAccessibleDescription(
+      /Authoring availability: Enabled in workflow editor/
+    );
+    const authoringStatus = screen.getByText(
+      /Revision 1 · Authoring availability: Enabled in workflow editor/
+    );
+    expect(authoringStatus.textContent).not.toMatch(
+      /\b(connected|installed|healthy)\b/i
+    );
+
+    const evidenceLinks = screen.getAllByRole("link", {
+      name: "View support evidence",
+    });
+    expect(evidenceLinks).toHaveLength(1);
+    expect(evidenceLinks[0]).toHaveAttribute(
+      "href",
+      "https://docs.kubeorch.dev/extensions/compatible"
+    );
+    expect(evidenceLinks[0]).toHaveAttribute("rel", "noopener noreferrer");
+    expect(evidenceLinks[0]).toHaveAttribute("target", "_blank");
+  });
 });
