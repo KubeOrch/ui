@@ -68,6 +68,7 @@ const NetworkPolicyNode = memo(
       openNodeSettings(id, data as unknown as WorkflowNodeData);
     }, [id, data, openNodeSettings]);
 
+    const nodeName = data.name ? `NetworkPolicy ${data.name}` : "NetworkPolicy";
     const hasIngress = data.policyTypes?.includes("Ingress");
     const hasEgress = data.policyTypes?.includes("Egress");
 
@@ -128,6 +129,7 @@ const NetworkPolicyNode = memo(
             size="icon"
             variant="ghost"
             className="h-5 w-5 p-0"
+            aria-label={`Open settings for ${nodeName}`}
             onClick={openSettings}
           >
             <Settings className="h-3 w-3" />
@@ -205,6 +207,7 @@ const NetworkPolicyNode = memo(
                     size="icon"
                     variant="ghost"
                     className="h-5 w-5 p-0"
+                    aria-label={`Add ingress rule to ${nodeName}`}
                     onClick={() => handleAddRule("ingress")}
                   >
                     <Plus className="h-3 w-3" />
@@ -265,6 +268,7 @@ const NetworkPolicyNode = memo(
                     size="icon"
                     variant="ghost"
                     className="h-5 w-5 p-0"
+                    aria-label={`Add egress rule to ${nodeName}`}
                     onClick={() => handleAddRule("egress")}
                   >
                     <Plus className="h-3 w-3" />

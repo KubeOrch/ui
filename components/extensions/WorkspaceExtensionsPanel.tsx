@@ -8,16 +8,8 @@ import {
 } from "@/components/workspace/WorkspaceReadState";
 import { PageContainer } from "@/components/layout/PageContainer";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import {
   Dialog,
   DialogContent,
@@ -34,6 +26,7 @@ import {
 import { useWorkflowIdentityStore } from "@/lib/workflow-identity";
 import { useAuthStore } from "@/stores/AuthStore";
 import { RefreshCw } from "lucide-react";
+import { ExtensionCard } from "./ExtensionCard";
 
 export function WorkspaceExtensionsPanel() {
   const context = useWorkspace();
@@ -321,70 +314,20 @@ function ExtensionManager({
             )}
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
               {extensions.filter(matches).map(extension => (
-                <Card key={extension.id}>
-                  <CardHeader>
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="space-y-2">
-                        <CardTitle className="text-base">
-                          {extension.displayName}
-                        </CardTitle>
-                        <div className="flex flex-wrap gap-2">
-                          <Badge variant="outline">{extension.category}</Badge>
-                          <Badge variant="secondary">
-                            v{extension.version}
-                          </Badge>
-                        </div>
-                      </div>
-                      <Switch
-                        aria-label={`Enable ${extension.displayName}`}
-                        checked={extension.enabled}
-                        disabled={!canWrite || busy || !!operation}
-                        onCheckedChange={enabled =>
-                          void mutate({
-                            type: "toggle",
-                            extension,
-                            enabled,
-                            key: crypto.randomUUID(),
-                          })
-                        }
-                      />
-                    </div>
-                  </CardHeader>
-                  <CardContent className="space-y-3">
-                    <CardDescription>{extension.description}</CardDescription>
-                    <p className="text-xs text-muted-foreground">
-                      Revision {extension.revision} ·{" "}
-                      {extension.enabled
-                        ? "Enabled for this workspace"
-                        : "Disabled for this workspace"}
-                    </p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {extension.crdKinds.map(kind => (
-                        <Badge
-                          key={kind}
-                          variant="secondary"
-                          className="text-xs font-mono"
-                        >
-                          {kind}
-                        </Badge>
-                      ))}
-                    </div>
-                    {extension.enabled && extension.nodeTypes.length > 0 && (
-                      <div className="border-t pt-3">
-                        <p className="mb-2 text-xs text-muted-foreground">
-                          Available templates:
-                        </p>
-                        <div className="flex flex-wrap gap-1.5">
-                          {extension.nodeTypes.map(node => (
-                            <Badge key={node.name} variant="outline">
-                              {node.displayName}
-                            </Badge>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </CardContent>
-                </Card>
+                <ExtensionCard
+                  key={extension.id}
+                  extension={extension}
+                  canWrite={canWrite}
+                  disabled={busy || !!operation}
+                  onToggle={enabled =>
+                    void mutate({
+                      type: "toggle",
+                      extension,
+                      enabled,
+                      key: crypto.randomUUID(),
+                    })
+                  }
+                />
               ))}
             </div>
           </>
