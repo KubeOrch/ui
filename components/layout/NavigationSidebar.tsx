@@ -19,23 +19,7 @@ import {
   SidebarProvider,
   SidebarTrigger,
 } from "@/components/ui/sidebar";
-import {
-  Home,
-  Package,
-  Server,
-  Settings,
-  Shield,
-  Monitor,
-  FolderOpen,
-  ChevronRight,
-  Workflow,
-  Plus,
-  Blocks,
-  Container,
-  Plug,
-  Bell,
-  Upload,
-} from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import {
   Collapsible,
   CollapsibleContent,
@@ -44,105 +28,7 @@ import {
 import { useWorkspace } from "@/components/workspace/WorkspaceProvider";
 import { WorkspaceSelector } from "@/components/workspace/WorkspaceSelector";
 import { useSidebarStore } from "@/stores/SidebarStore";
-
-const navItems = [
-  {
-    title: "Personal inbox",
-    icon: Bell,
-    href: "/dashboard/notifications",
-  },
-  {
-    title: "Dashboard",
-    icon: Home,
-    href: "/dashboard",
-  },
-  {
-    title: "Applications",
-    icon: Package,
-    href: "/dashboard/applications",
-  },
-  {
-    title: "Cluster inventory",
-    icon: Server,
-    href: "/dashboard/inventory",
-  },
-  {
-    title: "Builds",
-    icon: Container,
-    href: "/dashboard/build",
-  },
-  {
-    title: "Compose imports",
-    icon: Upload,
-    href: "/dashboard/imports",
-  },
-  {
-    title: "Connections",
-    icon: Server,
-    href: "/dashboard/clusters",
-    submenu: [
-      {
-        title: "Direct connections",
-        href: "/dashboard/direct-clusters",
-        icon: Server,
-      },
-      {
-        title: "Install Observe Agent",
-        href: "/dashboard/clusters/new",
-        icon: Package,
-      },
-    ],
-  },
-  {
-    title: "Workflow Designer",
-    icon: Workflow,
-    href: "/dashboard/workflow",
-    submenu: [
-      { title: "All Workflows", href: "/dashboard/workflow", icon: FolderOpen },
-      { title: "New Workflow", href: "/dashboard/workflow/new", icon: Plus },
-    ],
-  },
-  {
-    title: "Integrations",
-    icon: Blocks,
-    href: "/dashboard/integrations",
-    submenu: [
-      {
-        title: "OpenCost connections",
-        href: "/dashboard/integrations/connections",
-        icon: Plug,
-      },
-      {
-        title: "Registries",
-        href: "/dashboard/integrations/registries",
-        icon: Container,
-      },
-      {
-        title: "Extensions",
-        href: "/dashboard/integrations/plugins",
-        icon: Plug,
-      },
-      {
-        title: "Notifications",
-        href: "/dashboard/integrations/notifications",
-        icon: Bell,
-      },
-    ],
-  },
-  {
-    title: "Monitoring",
-    icon: Monitor,
-    href: "/dashboard/monitoring/alerts",
-    submenu: [
-      { title: "Alerts", href: "/dashboard/monitoring/alerts", icon: Shield },
-    ],
-  },
-  {
-    title: "Settings",
-    icon: Settings,
-    href: "/dashboard/settings",
-  },
-];
+import { navHref, navItems } from "./navigation";
 
 export function NavigationSidebar() {
   const { openMenus, toggleMenu } = useSidebarStore();
@@ -199,21 +85,7 @@ export function NavigationSidebar() {
                               <SidebarMenuSubItem key={subitem.title}>
                                 <SidebarMenuSubButton asChild>
                                   <Link
-                                    href={
-                                      workspace &&
-                                      [
-                                        "/dashboard/integrations/notifications",
-                                        "/dashboard/integrations/registries",
-                                        "/dashboard/integrations/connections",
-                                        "/dashboard/direct-clusters",
-                                        "/dashboard/clusters/new",
-                                        "/dashboard/workflow",
-                                        "/dashboard/workflow/new",
-                                        "/dashboard/monitoring/alerts",
-                                      ].includes(subitem.href)
-                                        ? `${subitem.href}?workspaceId=${encodeURIComponent(workspace.id)}`
-                                        : subitem.href
-                                    }
+                                    href={navHref(subitem, workspace?.id)}
                                     className="flex items-center gap-2"
                                   >
                                     <subitem.icon className="h-3 w-3" />
@@ -228,16 +100,7 @@ export function NavigationSidebar() {
                     ) : (
                       <SidebarMenuButton asChild>
                         <Link
-                          href={
-                            (item.title === "Applications" ||
-                              item.title === "Cluster inventory" ||
-                              item.title === "Builds" ||
-                              item.title === "Compose imports" ||
-                              item.title === "Personal inbox") &&
-                            workspace
-                              ? `${item.href}?workspaceId=${encodeURIComponent(workspace.id)}`
-                              : item.href
-                          }
+                          href={navHref(item, workspace?.id)}
                           className="flex items-center gap-2"
                         >
                           <item.icon className="h-4 w-4" />
