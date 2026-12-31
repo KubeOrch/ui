@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { AppLayout } from "@/components/layout/AppLayout";
 import { PageContainer } from "@/components/layout/PageContainer";
 import {
@@ -30,6 +30,7 @@ export default function SettingsPage() {
   const [inviteCode, setInviteCode] = useState<string>("");
   const [regenerateAfterSignup, setRegenerateAfterSignup] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const copyingInviteRef = useRef(false);
   const isAdmin = user?.role === "admin";
 
   const breadcrumbs = [{ label: "Settings" }];
@@ -87,10 +88,22 @@ export default function SettingsPage() {
     }
   };
 
-  const copyInviteLink = () => {
+  const copyInviteLink = async () => {
+    if (copyingInviteRef.current) {
+      return;
+    }
+    copyingInviteRef.current = true;
     const inviteLink = getInviteLink(inviteCode);
-    navigator.clipboard.writeText(inviteLink);
-    toast.success("Invite link copied to clipboard!");
+    try {
+      await navigator.clipboard.writeText(inviteLink);
+      toast.success("Invite link copied to clipboard!");
+    } catch {
+      toast.error(
+        "Failed to copy invite link. Please copy it manually from the box above."
+      );
+    } finally {
+      copyingInviteRef.current = false;
+    }
   };
 
   return (
